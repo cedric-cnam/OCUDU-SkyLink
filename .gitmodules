@@ -1,0 +1,8 @@
+[submodule "project/ocudu"]
+	path = project/ocudu
+	url = git@github.com:youcefbellouche/ocudu.git
+	branch = multi-connectivity
+[submodule "project/srsRAN_4G"]
+	path = project/srsRAN_4G
+	url = git@github.com:youcefbellouche/srsRAN_4G.git
+	branch = multi-connectivity
