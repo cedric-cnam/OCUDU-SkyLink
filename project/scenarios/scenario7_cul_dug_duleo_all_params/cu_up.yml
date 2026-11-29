@@ -1,0 +1,256 @@
+# ==============================================================================
+# Scenario 7: CU LEO + DU Ground (DU1) + DU LEO (DU2)
+# Component: O-CU-UP (Open Central Unit - User Plane)
+# Network Deployment: Spaceborne LEO Satellite Payload (LEO Orbit ~600 km)
+# Architecture: 3GPP Rel-17 Split 8 / Spaceborne CU / Dual Connectivity (NR-DC)
+# ==============================================================================
+# This configuration file exposes ALL configurable parameters for the spaceborne
+# O-CU-UP, including user-plane GTP-U data paths, E1AP interfaces, buffer pools,
+# and exhaustive 5QI QoS radio bearer profiles.
+# ==============================================================================
+
+# ------------------------------------------------------------------------------
+# Top-Level Identification Parameters
+# ------------------------------------------------------------------------------
+gnb_id: 411                         # Unique 3GPP gNodeB identifier (UINT, matching CU-CP)
+gnb_id_bit_length: 22               # Bit length allocated for gNB ID (INT in range [22 - 32], default: 22)
+gnb_cu_up_id: 0                     # Unique gNB-CU-UP instance identifier (ENUM/UINT in range [0 - 68719476735])
+
+# ------------------------------------------------------------------------------
+# Satellite Topology & ISL Context (Spaceborne CU-UP Node)
+# ------------------------------------------------------------------------------
+ntn:
+  sat_id: "SAT-CU-01"
+  ephemeris_info_ecef:
+    pos_x: -28105880
+    pos_y: 31509747
+    pos_z: -1691895
+    vel_x: 34
+    vel_y: 9
+    vel_z: -385
+  ISLs:
+    N: ""
+    N-Delay: 0
+    E: ""
+    E-Delay: 0
+    S: "SAT-DU-01"
+    S-Delay: 2000
+    W: ""
+    W-Delay: 0
+
+# ------------------------------------------------------------------------------
+# CU-UP User Plane Core Parameters (Spaceborne Payload)
+# ------------------------------------------------------------------------------
+cu_up:
+  warn_on_drop: false               # Emit warning log when packet dropped due to queue congestion in GTP-U/SDAP/PDCP (BOOLEAN)
+  max_nof_ues: 16384                # Maximum concurrent Bearer Contexts allowed by CU-UP (UINT in range [1 - 65536])
+  plmn_list:
+  - '99970'                         # Supported PLMN ID list (MCC+MNC, matching core network)
+
+  # ----------------------------------------------------------------------------
+  # E1AP Interface (Spaceborne CU-UP <-> Spaceborne CU-CP Control Connection)
+  # ----------------------------------------------------------------------------
+  e1ap:
+    gateways:
+    - bind_addrs: 127.0.20.2        # Local CU-UP IP address to bind for E1AP SCTP connection
+      addrs: 127.0.20.1             # Remote CU-CP E1AP SCTP server IP address
+
+  # ----------------------------------------------------------------------------
+  # F1-U Interface (CU-UP <-> DUs User Plane GTP-U Sockets)
+  # ----------------------------------------------------------------------------
+  f1u:
+    bind_port: 2152                 # Standard 3GPP GTP-U UDP bind port (default: 2152)
+    peer_port: 2152                 # Standard 3GPP GTP-U UDP peer port (default: 2152)
+    socket:
+    - bind_addr: 127.0.10.1         # Local CU-UP IP to bind for F1-U GTP-U tunnels to DU1 (Ground) and DU2 (LEO)
+
+  # ----------------------------------------------------------------------------
+  # NG-U Interface (CU-UP <-> 5G Core UPF N3 GTP-U Interface via Feeder Link)
+  # ----------------------------------------------------------------------------
+  ngu:
+    no_core: false                  # Standalone/no-core testing mode (BOOLEAN, default: false)
+    socket:
+    - bind_addr: 127.0.0.1          # Local CU-UP IP to bind for N3 GTP-U traffic to Core UPF
+
+# ------------------------------------------------------------------------------
+# Logging Configuration
+# ------------------------------------------------------------------------------
+log:
+  filename: /tmp/scenario7_cul_dug_duleo_cu_up.log # Output log file for CU-UP
+  all_level: debug                  # Default log level across all UP modules (none, error, warning, info, debug)
+  lib_level: debug                  # Base library log level
+  pdcp_level: debug                 # PDCP protocol processing log level
+  sdap_level: debug                 # SDAP (Service Data Adaptation Protocol) log level
+  gtpu_level: debug                 # GTP-U tunnel encapsulation / decapsulation log level
+  e1ap_level: debug                 # E1AP control message handling log level
+  f1u_level: debug                  # F1-U data transfer log level
+  cu_level: debug                   # CU higher-layer management log level
+  sec_level: debug                  # Security and cryptographic functions log level
+  rohc_level: debug                 # ROHC (Robust Header Compression) log level
+  hex_max_size: 0                   # Max hex dump size for packet traces (0 to 1024 bytes)
+  e1ap_json_enabled: false          # Structured JSON logging for E1AP PDUs (BOOLEAN)
+
+# ------------------------------------------------------------------------------
+# PCAP Packet Capture Configuration
+# ------------------------------------------------------------------------------
+pcap:
+  n3_enable: true                   # Enable N3 GTP-U packet capture (UPF <-> CU-UP via Feeder Link)
+  n3_filename: /tmp/scenario7_cu_up_n3.pcap # Destination PCAP file for N3 traffic
+  f1u_enable: true                  # Enable F1-U GTP-U packet capture (CU-UP <-> DU1/DU2)
+  f1u_filename: /tmp/scenario7_cu_up_f1u.pcap # Destination PCAP file for F1-U traffic
+  e1ap_enable: true                 # Enable E1AP control capture (CU-UP <-> CU-CP)
+  e1ap_filename: /tmp/scenario7_cu_up_e1ap.pcap # Destination PCAP file for E1AP traffic
+  e2ap_enable: false                # Enable E2AP O-RAN RIC interface capture
+  e2ap_cu_up_filename: /tmp/scenario7_cu_up_e2ap.pcap
+
+# ------------------------------------------------------------------------------
+# Buffer Pool Allocation
+# ------------------------------------------------------------------------------
+buffer_pool:
+  nof_segments: 1048576             # Total pre-allocated memory segments for packet buffers
+  segment_size: 2048                # Size in bytes per segment (covers standard MTU 1500 + headers)
+
+# ------------------------------------------------------------------------------
+# Quality of Service (QoS) & Radio Bearer Profiles
+# ------------------------------------------------------------------------------
+qos:
+  # --- 5QI 1: Conversational Voice (VoNR) ---
+  - five_qi: 1
+    pdcp:
+      tx:
+        sn: 18                      # Sequence number bit length: 12 or 18
+        discard_timer: 100          # Discard timer in ms
+        status_report_required: false
+      rx:
+        sn: 18
+        t_reordering: 1
+        out_of_order_delivery: false
+    f1u_cu_up:
+      backoff_timer: 5
+    f1u_du:
+      backoff_timer: 5
+    rlc:
+      mode: um-bidir
+      um-bidir:
+        tx:
+          sn: 12
+          queue-size: 16384
+          queue-bytes: 6172672
+        rx:
+          sn: 12
+          t-reassembly: 50
+
+  # --- 5QI 2: Conversational Video ---
+  - five_qi: 2
+    pdcp:
+      tx:
+        sn: 18
+        discard_timer: 150
+        status_report_required: false
+      rx:
+        sn: 18
+        t_reordering: 1
+        out_of_order_delivery: false
+    f1u_cu_up:
+      backoff_timer: 5
+    f1u_du:
+      backoff_timer: 5
+    rlc:
+      mode: um-bidir
+      um-bidir:
+        tx:
+          sn: 12
+          queue-size: 16384
+          queue-bytes: 6172672
+        rx:
+          sn: 12
+          t-reassembly: 50
+
+  # --- 5QI 5: IMS Signaling ---
+  - five_qi: 5
+    pdcp:
+      tx:
+        sn: 18
+        discard_timer: -1
+        status_report_required: false
+      rx:
+        sn: 18
+        t_reordering: 100
+        out_of_order_delivery: false
+    f1u_cu_up:
+      backoff_timer: 5
+    f1u_du:
+      backoff_timer: 5
+    rlc:
+      mode: am
+      am:
+        tx:
+          sn: 18
+          t-poll-retransmit: 100
+          max-retx-threshold: 32
+          poll-pdu: -1
+          poll-byte: -1
+          queue-size: 16384
+          queue-bytes: 6172672
+        rx:
+          sn: 18
+          t-reassembly: 15
+          t-status-prohibit: 10
+
+  # --- 5QI 7: Mission-Critical Video / Interactive Gaming ---
+  - five_qi: 7
+    pdcp:
+      tx:
+        sn: 18
+        discard_timer: 100
+        status_report_required: false
+      rx:
+        sn: 18
+        t_reordering: 1
+        out_of_order_delivery: false
+    f1u_cu_up:
+      backoff_timer: 5
+    f1u_du:
+      backoff_timer: 5
+    rlc:
+      mode: um-bidir
+      um-bidir:
+        tx:
+          sn: 12
+          queue-size: 16384
+          queue-bytes: 6172672
+        rx:
+          sn: 12
+          t-reassembly: 50
+
+  # --- 5QI 9: Default Internet / Best-Effort Bearer (NR-DC Leg) ---
+  - five_qi: 9
+    pdcp:
+      tx:
+        sn: 18
+        discard_timer: -1           # Infinite discard timer for default internet data
+        status_report_required: false
+      rx:
+        sn: 18
+        t_reordering: 100          # Reordering timer covers differential delay between DU1 (TN) and DU2 (NTN)
+        out_of_order_delivery: false
+    f1u_cu_up:
+      backoff_timer: 5
+    f1u_du:
+      backoff_timer: 5
+    rlc:
+      mode: am
+      am:
+        tx:
+          sn: 18
+          t-poll-retransmit: 100
+          max-retx-threshold: 32
+          poll-pdu: -1
+          poll-byte: -1
+          queue-size: 16384
+          queue-bytes: 6172672
+        rx:
+          sn: 18
+          t-reassembly: 15
+          t-status-prohibit: 10
+

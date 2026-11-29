@@ -1,0 +1,11 @@
+GNU GENERAL PUBLIC LICENSE
+Version 3, 29 June 2007
+
+This repository builds upon:
+- OCUDU (project/ocudu) - see project/ocudu/LICENSE for component license terms.
+- srsRAN 4G (project/srsRAN_4G) - see project/srsRAN_4G/LICENSE for component license terms.
+
+Custom scenario configurations, orchestration scripts, NTN/ISL helpers, and
+documentation added in this repository are provided under the GNU General Public
+License v3.0 (GPLv3). See https://www.gnu.org/licenses/gpl-3.0.txt for the
+full license text.

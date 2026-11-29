@@ -1,379 +1,328 @@
-# 📡 5G Space-Terrestrial Multi-Connectivity (MR-DC) Testbed
+# 5G-NTN-MRDC
 
-A fully software-based, containerized, end-to-end 5G Multi-Radio Dual Connectivity (MR-DC) and Non-Terrestrial Network (NTN) simulation environment. 
+![3GPP Rel-17 NTN](https://img.shields.io/badge/3GPP-Rel--17%20NTN-blue)
+![RAN Stack](https://img.shields.io/badge/RAN-OCUDU%20%2B%20srsRAN-green)
+![Core](https://img.shields.io/badge/Core-Open5GS%205G%20SA-orange)
 
-This testbed integrates an **Open5GS 5G Core**, a **disaggregated 3GPP Release 17 gNodeB (oCUDU CU-CP, CU-UP, DU1, DU2)**, and a **monolithic dual-carrier UE (modified srsRAN 4G)** communicating over virtual ZeroMQ (ZMQ) RF buses. It provides real-time dynamic traffic splitting, URLLC packet duplication, queue-aware link switching, and emulated orbital satellite latency without requiring physical radio equipment.
+**Space-Terrestrial 5G NR Multi-Connectivity Emulation Testbed** - A 5G Standalone (SA) Non-Terrestrial Network (NTN) Multi-Radio Dual Connectivity (MR-DC) testbed built on OCUDU and srsRAN with Open5GS.
 
----
+5G-NTN-MRDC runs a split CU-CP / CU-UP connected to two Distributed Units (`DU1` on Band n3 and `DU2` on Band n2) and a dual-path `srsue`. All topology, satellite ISL neighbors, ISL delays, Rel-17 NTN parameters, and PDCP traffic steering rules are controlled directly from YAML configuration files (`cu_cp.yml`, `cu_up.yml`, `du2.yml`, and `mr-dc.yml`) without editing source code.
 
-## 🏗️ Architecture Overview
+## Documentation
 
-```
-                                  +-----------------------+
-                                  |   Open5GS 5G Core     |
-                                  |   (AMF, SMF, UPF)     |
-                                  +-----------+-----------+
-                                              | N3 (GTP-U)
-                                  +-----------v-----------+
-                                  |     oCUDU CU-CP       |
-                                  |     & CU-UP Stack     |
-                                  +-----+-----------+-----+
-                              F1-C/U    |           |    F1-C/U
-              +-------------------------+           +-------------------------+
-              |                                                               |
-  +-----------v-----------+                                       +-----------v-----------+
-  |    DU1 (Terrestrial)  |                                       |   DU2 (Satellite NTN) |
-  |  - Band 3 (20 MHz)    |                                       |  - Band 2 (20 MHz)    |
-  |  - ZeroMQ 2000 / 2001 |                                       |  - ZeroMQ 3000 / 3001 |
-  |  - Latency: ~0 ms     |                                       |  - Latency: 7 ms / 120|
-  |  - Standard SIB1      |                                       |  - SIB19 + HARQ retx=0|
-  +-----------+-----------+                                       +-----------+-----------+
-              | Virtual RF                                                    | Virtual RF (delayed)
-              +-------------------------+           +-------------------------+
-                                        |           |
-                                  +-----v-----------v-----+
-                                  |   srsRAN Dual-Stack   |
-                                  |      Unified UE       |
-                                  |  RLC1 (MN)  RLC2 (SN) |
-                                  |     \         /       |
-                                  |     rlc_split_bridge  |
-                                  |     (Unified PDCP)    |
-                                  |           |           |
-                                  |   tun_srsue (IP Dev)  |
-                                  +-----------------------+
-```
+**Getting started**
 
-### Protocol Components
-1. **5G Core Network (Open5GS)**: Provides 3GPP Rel-16/17 Standalone 5G Core services (AMF, SMF, UPF, NRF, UDM, UDR, AUSF, BSF, PCF) backed by MongoDB. User-plane egress terminates on the Linux kernel TUN interface `ogstun` (`10.45.0.1/16`).
-2. **Disaggregated gNodeB (oCUDU)**:
-   - **CU-CP**: Central Unit Control Plane executing 3GPP RRC, E1AP, and F1AP signaling.
-   - **CU-UP**: Central Unit User Plane terminating N3 (GTP-U) and bridging F1-U user-plane tunnels.
-   - **$\mathbf{DU_1}$ (Terrestrial Master Node)**: Terrestrial 5G cell operating on NR Band 3 ($f_c = 1747.5\text{ MHz}$, DL ARFCN `368500`, 20 MHz, 106 PRBs, SCS 15 kHz, nominal ground latency $\approx 0\text{ ms}$).
-   - **$\mathbf{DU_2}$ (Satellite Secondary Node)**: Spaceborne cell operating on NR Band 2 ($f_c = 1960.0\text{ MHz}$, DL ARFCN `386000`, 20 MHz, 106 PRBs, SCS 15 kHz) with emulated orbital propagation delay ($7\text{ ms}$ one-way LEO or $120\text{ ms}$ GEO), SIB19 ephemeris broadcasting, and disabled MAC HARQ retransmissions (`max_nof_harq_retxs = 0`).
-3. **Monolithic Dual-Carrier UE (`srsue`)**: A custom-engineered dual-stack terminal process. It instantiates two concurrent lower physical, MAC, and RLC stacks (`stack_mn` on $\mathrm{DU}_1$ and `stack_sn` on $\mathrm{DU}_2$) cross-linked in memory to a single master PDCP entity via `rlc_split_bridge`.
-4. **Virtual RF Bus (ZeroMQ)**: Emulates digital I/Q baseband radio interfaces over loopback TCP streams at $f_s = 23.04\text{ MHz}$ (Band 3 on `2000`/`2001`, Band 2 on `3000`/`3001`), with sample queue buffering for satellite latency emulation.
+- [`docs/scenarios.md`](docs/scenarios.md) — Included space-terrestrial scenarios (`scenario0`–`scenario7`)
+- [`docs/custom_scenario.md`](docs/custom_scenario.md) — Manual execution using IP network namespaces or loopback
 
----
+**Configuration**
 
-## 🔀 Multi-Connectivity Forwarding Modes
+- [`docs/ntn_isl_topology.md`](docs/ntn_isl_topology.md) — Configuring satellite IDs, ISLs, and ISL delays in `du2.yml`, `cu_cp.yml`, and `cu_up.yml`
+- [`docs/mrdc_policy.md`](docs/mrdc_policy.md) — Configuring DL/UL traffic split and duplication policies in `mr-dc.yml`
+- [`docs/addressing.md`](docs/addressing.md) — IPv4 addressing plan for namespaces, loopback aliases, and ZMQ ports
+- [`docs/orbital_delays.md`](docs/orbital_delays.md) — ISL/orbital delay configuration and optional low-level emulation utilities
 
-Forwarding behavior is controlled dynamically at the PDCP layer without interrupting established radio connections or re-attaching:
+## Features
 
-| Forwarding Mode | Ratio / Command | Description | Target Use Case |
-| :--- | :---: | :--- | :--- |
-| **Traffic Splitting ($1:1$)** | `1:1` | Alternates consecutive PDUs evenly between ground ($\mathrm{DU}_1$) and satellite ($\mathrm{DU}_2$). | Bandwidth aggregation & load balancing |
-| **Uneven Splitting ($M:N$)** | `3:1` / `2:1` | Routes $M$ consecutive packets to $\mathrm{DU}_1$, then $N$ packets to $\mathrm{DU}_2$. | Asymmetric link capacity optimization |
-| **Packet Duplication** | `dup` | Clones identical PDCP PDUs simultaneously across both terrestrial and space links. Duplicate copies are discarded by COUNT on reception. | URLLC high-reliability & zero-loss failover |
-| **Pure Terrestrial Link** | `1:0` | Directs 100% of traffic through ground node $\mathrm{DU}_1$ ($0\text{ ms}$ latency). | Standard terrestrial operation |
-| **Pure Satellite Link** | `0:1` | Directs 100% of traffic through satellite node $\mathrm{DU}_2$ ($7\text{ ms}$ delay). | Terrestrial outage / remote fallback |
+- Disaggregated 5G SA Multi-Connectivity across Master Node `DU1` (Band n3) and Secondary Node `DU2` (Band n2)
+- Eight ready-to-run scenarios covering all-ground, hybrid TN+LEO, and all-LEO deployments
+- Configuration-driven satellite topology (`ntn.sat_id`, `ntn.ephemeris_info_ecef`, `ntn.ISLs` with N/E/S/W neighbor links and microsecond delays) directly inside `du2.yml`, `cu_cp.yml`, and `cu_up.yml`
+- Runtime PDCP traffic steering (`mr-dc.yml`) polled every 500 ms for duplication (`-1`), primary-only (`1:0`), secondary-only (`0:1`), and weighted splits (`N:M`)
+- Two network backends: Linux IP Network Namespaces + ISLs (`scenario5`) and host Loopback (`scenario0`–`4`, `6`–`7`)
+- Automatic primary/secondary link failover via `auto_switch_controller.py` updating `mr-dc.yml`
 
-### Live Runtime Switching
-You can hot-switch the multi-connectivity policy at runtime on the very next packet by writing to the IPC control file:
-```bash
-# Switch to Packet Duplication (URLLC)
-echo "dup" > /root/internship-repo/project/pdcp_split_ratio
+## Requirements
 
-# Switch to Traffic Splitting (1:1)
-echo "1:1" > /root/internship-repo/project/pdcp_split_ratio
+- Linux host with root (`sudo`) privileges for `ip netns` and `tc netem`
+- Build dependencies: CMake (`>= 3.20`), Ninja/Make, GCC/G++, `libzmq3-dev`, `libyaml-cpp-dev`, `libsctp-dev`, `libgtest-dev`, `libfftw3-dev`, `libmbedtls-dev`
+- Open5GS (`open5gs-amfd`, `open5gs-smfd`, `open5gs-upfd`, `mongod`)
+- Python >= 3.8 with `pyyaml` (plus `pyzmq` and `numpy` if using `zmq_delay_relay.py`)
+- Networking tools: `iproute2`, `psmisc`, `iputils-ping`, `iperf3`
 
-# Switch to Pure Satellite fallback (0:1)
-echo "0:1" > /root/internship-repo/project/pdcp_split_ratio
+## Installation
 
-# Switch back to Pure Terrestrial (1:0)
-echo "1:0" > /root/internship-repo/project/pdcp_split_ratio
-```
-The internal switching time is less than $1\text{ ms}$ ($50\text{--}150\ \mu\text{s}$ CPU time) with zero packet drops because both radio paths remain physically synchronized and attached.
-
----
-
-## 💻 System Prerequisites
-
-* **Operating System**: Linux Ubuntu 22.04 or 24.04 LTS (x86_64 architecture). WSL2 on Windows 10/11 is fully supported.
-* **CPU / Memory**: Multi-core processor (8+ physical cores recommended), 16 GB+ RAM.
-* **Dependencies**:
-  ```bash
-  sudo apt update && sudo apt install -y \
-      build-essential cmake libfftw3-dev libmbedtls-dev \
-      libboost-program-options-dev libboost-thread-dev libconfig++-dev \
-      libsctp-dev libzmq3-dev net-tools iproute2 iptables curl wget \
-      software-properties-common python3 python3-pip iperf3
-  ```
-
----
-
-## 🚀 How to Start and Run Everything
-
-### Method 1: Interactive Simulation Studio (Recommended for Live Demos & Videos)
-
-An all-in-one terminal dashboard providing real-time ASCII telemetry (instantaneous DL/UL throughput, RTT, jitter, packet loss, CPU utilization) and live keyboard hot-keys:
+Compile `ocudu` (`ocucp`, `ocuup`, `odu`) and `srsue`:
 
 ```bash
-cd /root/internship-repo/project
-sudo ./run_interactive.sh
+# Build OCUDU
+mkdir -p project/ocudu/build
+cd project/ocudu/build
+cmake ..
+cmake --build . --target ocucp ocuup odu -j$(nproc)
+
+# Build dual-path srsUE
+cd /root/internship-repo
+mkdir -p project/srsRAN_4G/build
+cd project/srsRAN_4G/build
+cmake ..
+cmake --build . --target srsue -j$(nproc)
 ```
 
-**Interactive Hot-Keys:**
-* `[s]` : Switch live to **Traffic Splitting (`1:1`)**
-* `[d]` : Switch live to **Packet Duplication (`dup`)**
-* `[t]` : Switch live to **Pure Terrestrial (`1:0`)**
-* `[n]` : Switch live to **Pure Satellite (`0:1`)**
-* `[p]` : Execute 10-packet **ICMP Ping test** to UPF
-* `[b]` : Trigger **5 MB HTTP Bulk Download** benchmark
-* `[u]` : Trigger **5 MB HTTP POST Uplink Burst** benchmark
-* `[c]` : Run **UDP Constant Bitrate (CBR)** stress test
-* `[q]` : Cleanly exit and terminate all background processes
+### Open5GS Core
 
----
+Register the default MN and SN USIM entries in Open5GS:
 
-### Method 2: Automated Benchmark Suite
-
-To execute reproducible multi-run benchmarks (ICMP ping, HTTP file transfer, HTTP streaming, and UDP CBR tests) with statistical output tables:
-
-```bash
-cd /root/internship-repo/project
-sudo python3 scripts/run_mrdc_tn_ntn_benchmark.py --ratio 1:1 --samples 10
-```
-
-Results are automatically saved to `project/results/` in JSON and formatted summary tables.
-
----
-
-### Method 3: Automated One-Shot Script
-
-To boot the entire stack (Open5GS DB, CU-CP, CU-UP, DU1, DU2, and srsUE), establish the PDU session, execute a 15-packet ping verification, and exit cleanly:
-
-```bash
-cd /root/internship-repo/project
-chmod +x run_simulation.sh
-./run_simulation.sh
-```
-
----
-
-### Method 4: Manual Multi-Terminal CLI Execution (Step-by-Step)
-
-If you need to observe individual layer logs in separate terminals, follow this strict execution sequence:
-
-#### Terminal 1: Core Network (Open5GS) & TUN Routing
-Ensure the Open5GS AMF and UPF are running, and set up the IP routing bridge:
-```bash
-# Verify services
-sudo systemctl restart open5gs-amfd open5gs-upfd
-
-# Create TUN device if not already present
-sudo ip tuntap add name ogstun mode tun 2>/dev/null || true
-sudo ip addr add 10.45.0.1/16 dev ogstun 2>/dev/null || true
-sudo ip link set ogstun up
-sudo iptables -t nat -A POSTROUTING -s 10.45.0.0/16 ! -o ogstun -j MASQUERADE
-
-# Watch Core AMF signaling log
-tail -f /var/log/open5gs/amf.log
-```
-
-#### Terminal 2: Register Subscribers in Database
-Inject the IMSI records for both the Primary ($\text{DU}_1$) and Secondary ($\text{DU}_2$) legs:
 ```bash
 cd /root/internship-repo
-sudo ./open5gs-dbctl add 999700123456780 00112233445566778899aabbccddeeff 63BFA50EE6523365FF14C1F45F88737D
-sudo ./open5gs-dbctl add 999700123456781 00112233445566778899aabbccddeeff 63BFA50EE6523365FF14C1F45F88737D
+sudo ./project/scripts/open5gs-dbctl add 999700123456780 00112233445566778899aabbccddeeff 63BFA50EE6523365FF14C1F45F88737D
+sudo ./project/scripts/open5gs-dbctl add 999700123456781 00112233445566778899aabbccddeeff 63BFA50EE6523365FF14C1F45F88737D
 ```
 
-#### Terminal 3: Launch CU-CP (Control Plane)
-```bash
-sudo /root/internship-repo/project/ocudu/build/apps/cu_cp/ocucp \
-    -c /root/internship-repo/project/scenarios/mrdc_tn_ntn_20mhz/cu_cp.yml
-```
-*Wait until you see: `F1AP and E1AP services initialized`.*
+Bind Open5GS AMF/UPF to `127.0.0.5` / `127.0.0.1` for Loopback scenarios, or `10.53.0.10` / `10.53.0.11` for IP Network Namespace + ISL scenarios. Confirm services are active:
 
-#### Terminal 4: Launch CU-UP (User Plane)
 ```bash
-sudo /root/internship-repo/project/ocudu/build/apps/cu_up/ocuup \
-    -c /root/internship-repo/project/scenarios/mrdc_tn_ntn_20mhz/cu_up.yml
+sudo systemctl status open5gs-amfd open5gs-smfd open5gs-upfd mongod
 ```
 
-#### Terminal 5: Launch $\mathrm{DU}_1$ (Terrestrial Band 3)
+## Quick Start
+
+### Using a pre-configured scenario
+
 ```bash
-sudo /root/internship-repo/project/ocudu/build/apps/du/odu \
-    -c /root/internship-repo/project/scenarios/mrdc_tn_ntn_20mhz/du1.yml --gnb_du_id 1
+cd /root/internship-repo
+
+# Baseline all-ground scenario (Loopback)
+python3 project/scripts/run_scenario.py --scenario 0 --timeout 35 --ping-count 5
+
+# All-LEO constellation (Loopback)
+python3 project/scripts/run_scenario.py --scenario 4 --timeout 35 --ping-count 5
+
+# Hybrid space-ground with IP network namespaces and ISLs
+python3 project/scripts/run_scenario.py --scenario 5 --isl-delay 2000us --feeder-delay 5ms --ratio 3:1
 ```
 
-#### Terminal 6: Launch $\mathrm{DU}_2$ (Satellite Band 2, 7 ms Delay)
+Keep a scenario running in the background and start the automatic failover controller:
+
 ```bash
-sudo /root/internship-repo/project/ocudu/build/apps/du/odu \
-    -c /root/internship-repo/project/scenarios/mrdc_tn_ntn_20mhz/du2.yml --gnb_du_id 2
+python3 project/scripts/run_scenario.py --scenario 5 --keep-alive
+python3 project/scripts/auto_switch_controller.py --policy-file project/scenarios/scenario5_cul_d1g_d2l/mr-dc.yml
 ```
 
-#### Terminal 7: Launch Monolithic Dual-Carrier srsUE
+### Setting up with IP network namespaces and ISLs
+
+Used by `scenario5_cul_d1g_d2l` (`ns_sat_cu`, `ns_sat_du`, `ns_ground`, `ue_mn`):
+
 ```bash
+# 1. Create namespaces and links [ISL_DELAY] [FEEDER_DELAY]
+sudo bash project/scripts/setup_isl_network.sh 2000us 5ms
+sudo bash project/scripts/verify_isl_network.sh
+
+# 2. Launch CU-CP, CU-UP, DU1, and DU2 inside their namespaces
+SCEN=/root/internship-repo/project/scenarios/scenario5_cul_d1g_d2l
+sudo ip netns exec ns_sat_cu ./project/ocudu/build/apps/cu_cp/ocucp -c $SCEN/cu_cp.yml &
+sudo ip netns exec ns_sat_cu ./project/ocudu/build/apps/cu_up/ocuup -c $SCEN/cu_up.yml &
+sudo ip netns exec ns_ground ./project/ocudu/build/apps/du/odu -c $SCEN/du1.yml --gnb_du_id 1 &
+sudo ip netns exec ns_sat_du ./project/ocudu/build/apps/du/odu -c $SCEN/du2.yml --gnb_du_id 2 &
+
+# 3. Wait ~5s for DU setup, then launch srsUE
+sudo SRSUE_SN_CONFIG=$SCEN/ue_sn.conf ./project/srsRAN_4G/build/srsue/src/srsue $SCEN/ue_mn.conf
+```
+
+### Setting up with loopback
+
+Used by `scenario0`–`4`, `6`, and `7`:
+
+```bash
+# 1. Configure loopback aliases and UE network namespace
+for addr in 127.0.0.5/8 127.0.10.1/8 127.0.10.2/8 127.0.10.3/8 127.0.20.1/8 127.0.20.2/8; do
+  sudo ip addr add $addr dev lo 2>/dev/null || true
+done
 sudo ip netns add ue_mn 2>/dev/null || true
 sudo ip netns exec ue_mn ip link set lo up
 
-sudo PDCP_SPLIT_RATIO=1:1 \
-     SRSUE_SN_CONFIG=/root/internship-repo/project/scenarios/mrdc_tn_ntn_20mhz/ue_sn.conf \
-     /root/internship-repo/project/srsRAN_4G/build/srsue/src/srsue \
-     /root/internship-repo/project/scenarios/mrdc_tn_ntn_20mhz/ue_mn.conf
+# 2. Start CU-CP, CU-UP, DU1, DU2, and srsUE
+SCEN=/root/internship-repo/project/scenarios/scenario4_cul_d1l_d2l
+sudo ./project/ocudu/build/apps/cu_cp/ocucp -c $SCEN/cu_cp.yml &
+sudo ./project/ocudu/build/apps/cu_up/ocuup -c $SCEN/cu_up.yml &
+sudo ./project/ocudu/build/apps/du/odu -c $SCEN/du1.yml --gnb_du_id 1 &
+sudo ./project/ocudu/build/apps/du/odu -c $SCEN/du2.yml --gnb_du_id 2 &
+sudo SRSUE_SN_CONFIG=$SCEN/ue_sn.conf ./project/srsRAN_4G/build/srsue/src/srsue $SCEN/ue_mn.conf
 ```
-*Wait until you see: `Monolithic Stack: Linked SN RLC directly to MN PDCP via C++ pointers` followed by `PDU Session Establishment successful. IP: 10.45.0.X`.*
 
-#### Terminal 8: User-Plane Data Testing
+### Configuring ISLs, NTN parameters, and `mr-dc.yml`
+
+All scenario behavior is controlled through YAML config files without touching source code:
+
+1. **ISL neighbors and delays in `du2.yml` (and spaceborne `cu_cp.yml` / `cu_up.yml`)**:
+
+   In `du2.yml`, configure the satellite ID, neighbor ISL directions (`N`, `E`, `S`, `W`), ISL delays (`*-Delay` in microseconds), `cell_specific_koffset`, and `ephemeris_info_ecef` under `cell_cfg.ntn`:
+
+   ```yaml
+   cell_cfg:
+     ntn:
+       sat_id: SAT-DU-01
+       ISLs:
+         N: SAT-CU-01
+         N-Delay: 2000
+         E: ''
+         E-Delay: 0
+         S: ''
+         S-Delay: 0
+         W: ''
+         W-Delay: 0
+       cell_specific_koffset: 14
+       epoch_timestamp: '2026-01-01T00:00:00'
+       ta_info:
+         ta_common: 0
+       ephemeris_info_ecef:
+         pos_x: -28105880
+         pos_y: 31509747
+         pos_z: -1691895
+         vel_x: 34
+         vel_y: 9
+         vel_z: -385
+   ```
+
+   On spaceborne `cu_cp.yml` and `cu_up.yml`, add the matching top-level `ntn:` section (`sat_id: SAT-CU-01`, `S: SAT-DU-01`, `S-Delay: 2000`). Leave `cell_cfg.ntn` omitted on `du1.yml` so the primary anchor attaches cleanly.
+
+2. **Traffic splitting and duplication in `mr-dc.yml`**:
+
+   Each scenario directory has its own `mr-dc.yml` controlling both Downlink (CU-UP) and Uplink (UE) PDCP routing per IMEI. Edit `mr-dc.yml` directly (reloaded every 500 ms at runtime):
+
+   ```yaml
+   ue-imei:
+     '356938035643809':
+       DL:
+         traffic_ratio: '3:1'
+       UL:
+         traffic_ratio: '3:1'
+     '353490069873319':
+       DL:
+         traffic_ratio: '3:1'
+       UL:
+         traffic_ratio: '3:1'
+   ```
+
+   See [`docs/ntn_isl_topology.md`](docs/ntn_isl_topology.md) and [`docs/mrdc_policy.md`](docs/mrdc_policy.md) for full details.
+
+### Running traffic measurements
+
 ```bash
-# Test ICMP ping across the multi-connectivity tunnel
-sudo ip netns exec ue_mn ping 10.45.0.1 -c 10
+# Check UE TUN interface address (10.45.0.x)
+sudo ip netns exec ue_mn ip addr show dev tun_srsue
 
-# Test iperf3 throughput (Start server on host first: iperf3 -s -D)
-sudo ip netns exec ue_mn iperf3 -c 10.45.0.1 -t 10
+# Ping UPF gateway
+sudo ip netns exec ue_mn ping 10.45.0.1 -c 5
+
+# Throughput test with iperf3 (add -R for downlink)
+iperf3 -s -B 10.45.0.1 -i 1 &
+sudo ip netns exec ue_mn iperf3 -c 10.45.0.1 -u -b 10M -t 20 -R
+
+# Check ISL initialization and MR-DC policy logs
+grep -E "SATELLITE TOPOLOGY|ISLs|MR-DC" /tmp/scenario5_cul_d1g_d2l_*.log /tmp/run_ue.log
 ```
 
----
+### Teardown
 
-## 🧹 Complete Environment Cleanup
-
-When switching scenarios or resolving frozen processes, always run the master cleanup script:
 ```bash
-sudo /root/internship-repo/project/scripts/cleanup.sh
+sudo bash project/scripts/cleanup.sh
+sudo bash project/scripts/cleanup_isl_network.sh
 ```
 
----
-
-## 🛠️ Troubleshooting & Known Bugs Guide
-
-### 1. ZeroMQ Port Conflicts / Address Already in Use (`EADDRINUSE`)
-* **Symptom**: `odu` or `srsue` fails at startup with:
-  `Assertion 'rc == 0' failed: Address already in use (ZMQ error 98)`.
-* **Root Cause**: A previous simulation process crashed or was terminated with `Ctrl+C` without closing background threads, leaving ZeroMQ sockets bound to TCP ports `2000`, `2001`, `3000`, or `3001`.
-* **Solution**:
-  ```bash
-  sudo pkill -9 -f "ocucp|ocuup|odu|srsue|iperf3"
-  sleep 1
-  # Verify ports are clear:
-  ss -tuln | grep -E '2000|2001|3000|3001'
-  ```
-
----
-
-### 2. Network Namespace Conflicts (`RTNETLINK answers: File exists`)
-* **Symptom**: `sudo ip netns add ue_mn` fails, or `srsue` cannot bind `tun_srsue`.
-* **Root Cause**: Stale network namespace records persist in `/var/run/netns/` after abrupt process termination.
-* **Solution**:
-  ```bash
-  sudo ip netns del ue_mn 2>/dev/null || true
-  sudo ip netns del ue_sn 2>/dev/null || true
-  sudo ip netns add ue_mn
-  sudo ip netns exec ue_mn ip link set lo up
-  ```
-
----
-
-### 3. Subscriber Authentication Rejection (`5GMM Cause: 0x03 - Illegal UE`)
-* **Symptom**: UE logs report `NAS 5GMM Registration Reject: Illegal UE`, and Open5GS AMF logs state `[amf] WARNING: Unknown IMSI`.
-* **Root Cause**: The subscriber entries for the primary IMSI (`999700123456780`) or secondary IMSI (`999700123456781`) were wiped or missing in the MongoDB database.
-* **Solution**: Re-inject the credentials into Open5GS:
-  ```bash
-  cd /root/internship-repo
-  sudo ./open5gs-dbctl add 999700123456780 00112233445566778899aabbccddeeff 63BFA50EE6523365FF14C1F45F88737D
-  sudo ./open5gs-dbctl add 999700123456781 00112233445566778899aabbccddeeff 63BFA50EE6523365FF14C1F45F88737D
-  ```
-
----
-
-### 4. Space Link Stop-and-Wait HARQ Buffer Freezing
-* **Symptom**: When routing traffic through $\mathrm{DU}_2$ (satellite leg), uplink or downlink collapses to $0\text{ Mbps}$ with continuous timeout logs.
-* **Root Cause**: Standard 3GPP MAC Stop-and-Wait HARQ processes have a fixed round-trip timeout. In high-delay NTN environments ($14\text{ ms}$ RTT for LEO, $540\text{ ms}$ for GEO), the transmitter exhausts its HARQ processes before the first ACK/NACK returns, completely stalling the transmission window.
-* **Solution**: Verify that MAC HARQ retransmissions are disabled on $\mathrm{DU}_2$ in `du2.yml`:
-  ```yaml
-  pdsch:
-    max_nof_harq_retxs: 0
-  pusch:
-    max_nof_harq_retxs: 0
-  prach:
-    max_msg3_harq_retx: 0
-  ```
-  Unacknowledged transmission at MAC is compensated by RLC AM and PDCP reordering recovery at higher layers.
-
----
-
-### 5. RRC Connection Setup Timeout on Satellite Link
-* **Symptom**: During initial attach on $\mathrm{DU}_2$, the gNodeB logs `RRC procedure guard timer expired` and drops the RRC connection.
-* **Root Cause**: The default 3GPP RRC procedure guard timer ($2\text{ s}$) expires before the satellite-delayed `RRCSetupComplete` message traverses the high-latency link.
-* **Solution**: In `cu_cp.yml`, ensure the RRC procedure guard timer is extended:
-  ```yaml
-  cu_cp:
-    rrc:
-      rrc_procedure_guard_time_ms: 12800  # 12.8 seconds
-  ```
-
----
-
-### 6. Out-of-Order Packet Drops During Split Mode ($1:1$)
-* **Symptom**: When switching from pure terrestrial (`1:0`) to split mode (`1:1`), TCP transfers suffer severe throughput collapse or packet loss.
-* **Root Cause**: The $7\text{ ms}$ delay skew between terrestrial $\mathrm{DU}_1$ and satellite $\mathrm{DU}_2$ causes ground packets to arrive ahead of satellite packets. If the PDCP $t_{\text{reordering}}$ timer is too small (e.g., standard $10\text{--}20\text{ ms}$), the receiver prematurely delivers packets out of order, triggering TCP Fast Retransmit.
-* **Solution**: Ensure `t_reordering` is configured to at least $100\text{ ms}$ in `cu_cp.yml`:
-  ```yaml
-  qos:
-    - five_qi: 9
-      pdcp:
-        rx:
-          t_reordering: 100
-  ```
-
----
-
-### 7. Terminal TTY Glitch / Staircase Effect
-* **Symptom**: After stopping `interactive_runner.py` with `Ctrl+C`, bash output exhibits a broken "staircase" indent effect.
-* **Root Cause**: The terminal raw-mode flags were not fully restored on abrupt termination.
-* **Solution**: Type `stty sane` and press Enter:
-  ```bash
-  stty sane
-  ```
-
----
-
-## 📁 Repository Directory Structure
+## Architecture
 
 ```
-├── Adaptive Cross-Layer Recovery.../  # IEEE research paper LaTeX source & figures
-├── generate_architecture_diagram.py   # Script to generate TikZ/PNG architecture diagram
-├── generate_uml_diagram.py           # Standardized UML 2.0 class diagram generator
-├── open5gs-dbctl                     # Open5GS MongoDB subscriber injection CLI
-├── project/
-│   ├── docs/                         # In-depth architectural guides & manuals
-│   │   ├── HOWTO_RUN_TESTS.md        # Protocol testing manual
-│   │   ├── INTERACTIVE_SIMULATION_GUIDE.md  # Video presentation & CLI studio guide
-│   │   ├── NTN_GEO_MRDC_GUIDE.md     # GEO & LEO satellite configuration guide
-│   │   └── SCENARIOS_AND_TESTING_GUIDE.md   # Benchmark scenarios documentation
-│   ├── ocudu/                        # 3GPP Rel-17 Disaggregated gNodeB (CU-CP, CU-UP, DU)
-│   ├── pdcp_split_ratio              # Live runtime IPC control file (1:1, dup, 1:0, 0:1)
-│   ├── results/                      # Empirical benchmark results & JSON traces
-│   ├── run_interactive.sh            # Launch script for the interactive simulation HUD
-│   ├── run_simulation.sh             # Launch script for automated end-to-end simulation
-│   ├── scenarios/
-│   │   ├── mrdc_tn_ntn_20mhz/        # Primary Band 3 (TN) + Band 2 (NTN) scenario configs
-│   │   ├── scenario0_cug_d1g_d2g/    # Dual ground DUs baseline
-│   │   ├── scenario1_cug_d1g_d2l/    # Ground CU + Ground DU1 + LEO DU2
-│   │   └── single_tn_20mhz/          # Single-carrier terrestrial baseline
-│   ├── scripts/
-│   │   ├── cleanup.sh                # Master process and namespace cleanup utility
-│   │   ├── dc_test_sender.py         # UDP traffic generator for split/duplication testing
-│   │   ├── interactive_runner.py     # Real-time ASCII telemetry HUD & demo controller
-│   │   ├── ran_resource_monitor.py   # Multi-core CPU & memory consumption tracker
-│   │   ├── run_mrdc_tn_ntn_benchmark.py # Automated statistical benchmark orchestrator
-│   │   ├── test_dc_pdcp_stack.py     # Standalone unit test suite for PDCP reordering/dup
-│   │   └── ue_benchmark_client.py    # Nanosecond latency, throughput, and jitter client
-│   ├── srsRAN_4G/                    # Modified monolithic dual-stack srsUE codebase
-│   │   ├── lib/include/srsran/upper/pdcp.h # rlc_split_bridge & dynamic switching C++ logic
-│   │   └── srsue/src/main.cc         # Cross-stack pointer linking initialization
-│   └── web_server/                   # Local HTTP/UDP benchmark server (10.45.0.1:8080)
-└── readme.md                         # Main repository README
+project/
+  ocudu/           OCUDU 5G SA gNB stack (cu_cp, cu_up, du) with NTN/ISL YAML parsing
+                   and mr-dc.yml PDCP policy watcher (lib/cu_up/adapters/mr_dc_policy.h)
+  srsRAN_4G/       Dual-path srsUE with unified PDCP and Rel-17 SIB19 decoder
+  scenarios/       Pre-configured scenarios (scenario0..7), each containing:
+                   cu_cp.yml, cu_up.yml, du1.yml, du2.yml, ue_mn.conf, ue_sn.conf, mr-dc.yml
+  scripts/         Runtime helpers (run_scenario.py, auto_switch_controller.py,
+                   setup_isl_network.sh, cleanup.sh, open5gs-dbctl, etc.)
+docs/              Documentation guides
 ```
 
----
+## IPv4 Addressing
 
-## 📜 Citation & License
+| Mode | Node / Link | Bind IPv4 | Peer IPv4 | Role |
+|---|---|---|---|---|
+| **Netns + ISL** | Open5GS Core (`default`) | `10.53.0.10` / `10.53.0.11` | `10.53.0.30` (`ns_sat_cu`) | AMF NG-C / UPF NG-U |
+| **Netns + ISL** | `SAT-CU-01` (`ns_sat_cu`) | `10.53.0.30` / `10.20.0.10` | `10.53.0.20`, `10.20.0.20` | Feeder / ISL Hub (E1, F1) |
+| **Netns + ISL** | Ground DU1 (`ns_ground`) | `10.53.0.20` | `10.20.0.10` / `10.53.0.1:2001` | MN F1 & ZMQ RF |
+| **Netns + ISL** | `SAT-DU-01` (`ns_sat_du`) | `10.20.0.20` / `10.20.0.2` | `10.20.0.10` / `10.20.0.1:3001` | SN F1 (ISL) & ZMQ RF |
+| **Loopback** | Open5GS Core (`lo`) | `127.0.0.5` / `127.0.0.1` | `127.0.0.1` (`CU`) | AMF / UPF NGAP & GTP-U |
+| **Loopback** | `CU-CP` / `CU-UP` (`lo`) | `127.0.20.1` / `127.0.20.2` | Each other | E1AP |
+| **Loopback** | `CU` <-> `DU1` / `DU2` (`lo`) | `127.0.10.1` | `127.0.10.2` / `127.0.10.3` | F1-C / F1-U |
 
-This project integrates software released under open-source licenses:
-- `oCUDU`: BSD-3-Clause-Open-MPI / Software Radio Systems Limited
-- `srsRAN_4G`: AGPLv3
-- `Open5GS`: AGPLv3
+See [`docs/addressing.md`](docs/addressing.md) for all interface and ZMQ port mappings.
 
-For academic citations regarding the adaptive cross-layer recovery mechanisms, refer to:
-> *"Adaptive Cross-Layer Recovery for PDCP Split Bearers in Space-Terrestrial Multi-Connectivity"*, 2026.
+## Traffic Steering Methods
+
+| Mode | `traffic_ratio` | Behavior |
+|---|---|---|
+| Duplication | `"-1"` (or `dup`) | Duplicates every PDCP PDU across both `DU1` and `DU2` |
+| Primary only | `"1:0"` | Routes all traffic over `DU1` |
+| Secondary only | `"0:1"` | Routes all traffic over `DU2` |
+| Weighted split | `"N:M"` | Routes `N` packets via `DU1` and `M` packets via `DU2` |
+
+`auto_switch_controller.py` automates failovers between `"1:0"` and `"0:1"` in `mr-dc.yml` based on UPF gateway (`10.45.0.1`) reachability.
+
+## Pre-configured Scenarios
+
+- **scenario0_cug_d1g_d2g** - Ground CU, Ground DU1, Ground DU2 (Loopback)
+- **scenario1_cug_d1g_d2l** - Ground CU, Ground DU1, LEO DU2 (`SAT-DU-01`, Loopback)
+- **scenario2_cug_d1l_d2l** - Ground CU, LEO DU1, LEO DU2 (`SAT-DU-01`, Loopback)
+- **scenario3_cul_d1g_d2g** - LEO CU (`SAT-CU-01`), Ground DU1, Ground DU2 (Loopback)
+- **scenario4_cul_d1l_d2l** - LEO CU (`SAT-CU-01`), LEO DU1, LEO DU2 (`SAT-DU-01`, Loopback)
+- **scenario5_cul_d1g_d2l** - LEO CU (`SAT-CU-01`), Ground DU1, LEO DU2 (`SAT-DU-01`, IP Namespaces + ISL)
+- **scenario6_cug_dug_duleo_all_params** - Ground CU, Ground DU1, LEO DU2 full-parameter reference (Loopback)
+- **scenario7_cul_dug_duleo_all_params** - LEO CU (`SAT-CU-01`), Ground DU1, LEO DU2 full-parameter reference (Loopback)
+
+## Configuration Reference
+
+| Parameter | File | Description |
+|---|---|---|
+| `ue-imei.<imei>.{DL,UL}.traffic_ratio` | `mr-dc.yml` | Hot-reloaded PDCP split/duplication policy (`-1`, `1:0`, `0:1`, `N:M`) |
+| `cell_cfg.ntn.sat_id` / `ntn.sat_id` | `du2.yml`, `cu_cp.yml`, `cu_up.yml` | Satellite identifier logged at startup |
+| `cell_cfg.ntn.ISLs` / `ntn.ISLs` | `du2.yml`, `cu_cp.yml`, `cu_up.yml` | Neighbor IDs (`N`, `E`, `S`, `W`) and delays (`*-Delay` in us) |
+| `cell_cfg.ntn.cell_specific_koffset` | `du2.yml` | Rel-17 NTN UL scheduling offset in slots (`14` default for LEO) |
+| `cell_cfg.ntn.ephemeris_info_ecef` | `du2.yml`, `cu_cp.yml`, `cu_up.yml` | Satellite ECEF position and velocity vector |
+| `ru_sdr.device_args` (`rx_offset`) | `du2.yml` | ZMQ baseband propagation delay in samples (`161280` = 7 ms at 23.04 Msps) |
+
+## Verification
+
+```bash
+# Dry-run config validation
+./project/ocudu/build/apps/cu_cp/ocucp -c project/scenarios/scenario5_cul_d1g_d2l/cu_cp.yml --dryrun
+./project/ocudu/build/apps/du/odu -c project/scenarios/scenario5_cul_d1g_d2l/du2.yml --dryrun
+
+# End-to-end scenario verification
+python3 project/scripts/run_scenario.py --scenario all --timeout 35 --ping-count 3
+```
+
+## Lower-Level Emulation Helpers (Optional)
+
+In case manual transport-level or dynamic time-varying RF delay injection is needed outside the static scenario YAML files:
+
+- **Live `tc netem` delay updates** on Scenario 5 veth links (`ns_sat_cu` / `ns_sat_du`):
+  ```bash
+  sudo ip netns exec ns_sat_cu tc qdisc change dev veth_isl_cu root netem delay 5ms
+  sudo ip netns exec ns_sat_du tc qdisc change dev veth_isl_du root netem delay 5ms
+  ```
+- **Time-varying ZMQ delay and Doppler relay** (`project/scripts/ntn_delay.py`, `project/scripts/zmq_delay_relay.py`, and `project/scripts/update_delay.sh`) reads `/tmp/ntn_delay_ms` and `/tmp/ntn_doppler_hz` when routing DU2 over relay ports `3100`/`3101`.
+
+See [`docs/orbital_delays.md`](docs/orbital_delays.md) for usage details.
+
+## Citation
+
+If you use this project in your research, please cite:
+
+<!-- Replace placeholders below with your publication details -->
+
+<AUTHOR NAMES>, "<PAPER TITLE>," <CONFERENCE OR JOURNAL>, <YEAR>, pp. <PAGES>, doi: <DOI>.
+
+```bibtex
+@INPROCEEDINGS{author2026ntnmrdc,
+  author={<AUTHOR NAMES>},
+  booktitle={<CONFERENCE OR JOURNAL>},
+  title={<PAPER TITLE>},
+  year={2026},
+  pages={},
+  doi={<DOI>}
+}
+```
+
+## License
+
+GPLv3 - see [`LICENSE`](LICENSE), `project/ocudu/`, and `project/srsRAN_4G/` for component license information.

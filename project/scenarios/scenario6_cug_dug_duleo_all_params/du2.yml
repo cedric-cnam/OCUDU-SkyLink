@@ -1,0 +1,401 @@
+# ==============================================================================
+# Scenario 6: CU Ground + DU Ground (DU1) + DU LEO (DU2)
+# Component: O-DU 2 (Open Distributed Unit 2 - Secondary Node Leg)
+# Network Deployment: Non-Terrestrial Network (NTN) LEO Satellite (DU LEO)
+# Carrier Configuration: Band 2 FDD, 20 MHz, SCS 15 kHz, One-Way Slant Delay: 7 ms
+# Architecture: 3GPP Rel-17 NTN / Split 8 / ZMQ Emulated RF
+# ==============================================================================
+# This configuration file exposes ALL parameters for the Spaceborne DU,
+# including NTN Ephemeris, SIB19 assistance, timing advance, and disabled HARQ retx.
+# ==============================================================================
+
+# ------------------------------------------------------------------------------
+# Identification & gNodeB Association
+# ------------------------------------------------------------------------------
+gnb_du_id: 2                        # Unique Distributed Unit ID for Secondary Node DU (LEO)
+gnb_id: 411                         # Unique 3GPP gNodeB identifier (UINT, matching CU)
+gnb_id_bit_length: 22               # Bit length allocated for gNB ID (INT in range [22 - 32])
+
+# ------------------------------------------------------------------------------
+# DU Core Parameters
+# ------------------------------------------------------------------------------
+du:
+  warn_on_drop: false               # Warn when packets are dropped in F1-U, RLC, or MAC due to queue overflow
+
+# ------------------------------------------------------------------------------
+# F1AP Interface Configuration (DU2 LEO <-> CU-CP Control Plane)
+# ------------------------------------------------------------------------------
+f1ap:
+  addrs: 127.0.10.1                 # Remote CU-CP F1-C SCTP server IP address
+  bind_addrs: 127.0.10.3            # Local DU2 IP address to bind for F1-C SCTP client
+  sctp_rto_initial: -1              # SCTP initial RTO in ms (-1 = OS system default)
+  sctp_rto_min: -1                  # SCTP minimum RTO in ms (-1 = OS system default)
+  sctp_rto_max: -1                  # SCTP maximum RTO in ms (-1 = OS system default)
+  sctp_init_max_attempts: -1        # Maximum SCTP INIT attempts (-1 = OS system default)
+  sctp_max_init_timeo: -1           # Maximum SCTP INIT timeout in ms (-1 = OS system default)
+  sctp_hb_interval: 30000           # SCTP heartbeat interval in ms (default: 30000)
+  sctp_assoc_max_retx: 10           # Maximum SCTP association retransmissions (default: 10)
+  sctp_nodelay: true                # Send SCTP messages immediately without buffering
+
+# ------------------------------------------------------------------------------
+# F1-U Interface Configuration (DU2 LEO <-> CU-UP User Plane)
+# ------------------------------------------------------------------------------
+f1u:
+  queue_size: 2048                  # F1-U PDU queue size (UINT, default: 2048)
+  bind_port: 2152                   # Local GTP-U UDP bind port (default: 2152)
+  peer_port: 2152                   # Remote CU-UP GTP-U UDP port (default: 2152)
+  socket:
+  - bind_addr: 127.0.10.3           # Local IP address to bind for F1-U GTP-U data tunnel
+
+# ------------------------------------------------------------------------------
+# Radio Unit (RU) SDR Driver Configuration (Split 8 ZMQ Bus with 7ms Slant Delay)
+# ------------------------------------------------------------------------------
+ru_sdr:
+  device_driver: zmq                # RF driver family (zmq, uhd, or sidecar)
+  device_args: tx_port=tcp://127.0.0.1:3000,rx_port=tcp://127.0.0.1:3001,base_srate=23.04e6,rx_offset=161280
+                                    # tx_port: DU transmits I/Q samples to UE
+                                    # rx_port: DU receives I/Q samples from UE
+                                    # base_srate: 23.04 MHz for 20 MHz PRB bandwidth
+                                    # rx_offset: 161280 samples = 7.000 ms slant propagation delay at 23.04 Msps
+  srate: 23.04                      # Sampling rate in MHz (23.04 MHz for 20 MHz bandwidth, 106 PRB)
+  tx_gain: 0                        # Transmit analog/digital RF gain in dB (0 to 80 dB)
+  rx_gain: 0                        # Receive analog/digital RF gain in dB (0 to 60 dB)
+  freq_offset: 0                    # Center frequency offset in Hz (default: 0)
+  clock_ppm: 0                      # Hardware clock calibration error in PPM (default: 0)
+  lo_offset: 0                      # Local Oscillator frequency offset in MHz (default: 0)
+  clock: default                    # Clock synchronization source (default, internal, external, gpsdo)
+  sync: default                     # Time synchronization PPS source (default, internal, external)
+  otw_format: default               # Over-the-wire sample format (default, sc16, sc12)
+  time_alignment_calibration: auto  # Rx-to-Tx alignment calibration in samples (auto)
+
+# ------------------------------------------------------------------------------
+# Cell Configuration (cell_cfg) - Spaceborne LEO Secondary Leg
+# ------------------------------------------------------------------------------
+cell_cfg:
+  sector_id: 2                      # Sector ID (4-14 bits) concatenated with gNB ID for NCI (2)
+  dl_arfcn: 386000                  # NR Downlink ARFCN (Band 2: ~1930 MHz)
+  band: 2                           # 3GPP Frequency Band (Band n2: 1900 MHz PCS FDD)
+  channel_bandwidth_MHz: 20         # System bandwidth in MHz (20 MHz = 106 PRBs at 15 kHz SCS)
+  common_scs: 15                    # Cell common subcarrier spacing in kHz (15 kHz for FR1 FDD)
+  nof_antennas_ul: 1                # Number of uplink antenna ports
+  nof_antennas_dl: 1                # Number of downlink antenna ports
+  plmn: '99970'                     # Primary PLMN broadcast in SIB1
+  tac: 1                            # Tracking Area Code (TAC) for paging and registration
+  pci: 2                            # Physical Cell Identifier (PCI = 2 for Secondary Leg)
+  enabled: true                     # Automatically activate cell upon startup (BOOLEAN)
+  cell_barred: false                # MIB cellBarred flag: false allows camping/SCell addition
+  intra_freq_reselection: true      # MIB intraFreqReselection: allow cell reselection when barred
+  q_rx_lev_min: -70                 # Required minimum received RSRP in dBm for cell selection ([-70 to -22])
+  q_qual_min: -20                   # Required minimum received RSRQ in dB for cell selection ([-43 to -12])
+
+  # ----------------------------------------------------------------------------
+  # Non-Terrestrial Network (NTN) Assistance Information (3GPP Rel-17 SIB19)
+  # ----------------------------------------------------------------------------
+  ntn:
+    sat_id: "SAT-DU-01"               # Simulated satellite identifier for topology tracking
+    ISLs:                             # 4-direction Inter-Satellite Link topology (N, E, S, W)
+      N: ""
+      N-Delay: 0
+      E: ""
+      E-Delay: 0
+      S: ""
+      S-Delay: 0
+      W: ""
+      W-Delay: 0
+    cell_specific_koffset: 14          # Cell-specific scheduling offset [slots] compensating round-trip time (150 slots = 150 ms)
+    ntn_ul_sync_validity_dur: 30        # Validity duration in seconds for UE UL synchronization parameters ({5..900})
+    propagator_type: rk4                # Orbit propagator algorithm: rk4 (Runge-Kutta 4th Order) or keplerian
+    distance_threshold: 1000000         # Serving cell distance threshold in meters for location-based measurement (0 to 3276250)
+    ta_report: false                    # Instruct UE whether to report calculated autonomous Timing Advance in Msg3/PUCCH
+    use_state_vector: true              # Ephemeris format: true = ECEF Cartesian position/velocity, false = Orbital Keplerian elements
+    epoch_timestamp: '2026-01-01T00:00:00' # Reference epoch for satellite orbit assistance in UTC format
+    epoch_sfn_offset: 0                 # SFN offset between SIB19 transmission and epoch time
+    epoch_time:
+      sfn: 0                            # SFN part of epoch assistance timing (0 to 1023)
+      subframe_number: 0                # Subframe number part of epoch assistance timing (0 to 9)
+    ta_info:
+      ta_common: 0.0                    # Common Timing Advance in units of Tc (0 = UE calculates autonomous TA)
+      ta_common_drift: 0.0              # Drift rate of common TA in m/s ([-51.4606 to 51.4606])
+      ta_common_drift_variant: 0.0      # Drift rate variation of common TA in m/s^2 ([0.0 to 0.57898])
+      ta_common_offset: 0.0             # Constant offset added to common TA in Tc ([0.0 to 10000.0])
+    feeder_link:
+      enable_doppler_compensation: true # Doppler compensation applied on feeder link (satellite-to-gateway)
+      dl_freq: 2185000000.0             # Downlink feeder link carrier frequency in Hz ([0.0 to 100e9])
+      ul_freq: 1995000000.0             # Uplink feeder link carrier frequency in Hz ([0.0 to 100e9])
+    gateway_location:
+      latitude: 9.362550871290306       # Geodetic latitude of NTN ground gateway in degrees ([-90.0 to 90.0])
+      longitude: -65.747661460614       # Geodetic longitude of NTN ground gateway in degrees ([-180.0 to 180.0])
+      altitude: 10.0                    # Altitude of NTN ground gateway above sea level in meters ([-1000.0 to 20000.0])
+    reference_location:
+      latitude: 0.0                     # Geodetic latitude of serving cell reference point in degrees ([-90.0 to 90.0])
+      longitude: 0.0                    # Geodetic longitude of serving cell reference point in degrees ([-180.0 to 180.0])
+    polarization:
+      dl: linear                        # DL service link antenna polarization (linear, lhcp, or rhcp)
+      ul: linear                        # UL service link antenna polarization (linear, lhcp, or rhcp)
+    ephemeris_info_ecef:
+      pos_x: 20922195                   # Satellite Earth-Centered Earth-Fixed (ECEF) X-coordinate in meters
+      pos_y: 1967783                    # Satellite ECEF Y-coordinate in meters
+      pos_z: 19770302                   # Satellite ECEF Z-coordinate in meters
+      vel_x: 3835.102                   # Satellite ECEF X-velocity vector in m/s
+      vel_y: 1324.291                   # Satellite ECEF Y-velocity vector in m/s
+      vel_z: 6105.146                   # Satellite ECEF Z-velocity vector in m/s
+
+  # ----------------------------------------------------------------------------
+  # Synchronization Signal Block (SSB) Parameters
+  # ----------------------------------------------------------------------------
+  ssb:
+    ssb_period: 10                  # Period of SSB burst transmission in ms (5, 10, or 20 ms)
+    ssb_block_power_dbm: -16        # TX power per SSB Resource Element in dBm ([-60 to 50])
+
+  # ----------------------------------------------------------------------------
+  # Physical Downlink Control Channel (PDCCH) Configuration
+  # ----------------------------------------------------------------------------
+  pdcch:
+    common:
+      ss0_index: 0                  # SearchSpace#0 index in SIB1 / MIB table (0 to 15)
+      coreset0_index: 12            # CORESET#0 index defining initial DL BWP multiplexing pattern (0 to 15)
+    dedicated:
+      ss2_type: ue_dedicated        # SearchSpace#2 type (ue_dedicated or common)
+      dci_format_0_1_and_1_1: true  # Use advanced DCI formats 0_1 and 1_1 with full CSI feedback
+      al_cqi_offset: 0              # Offset applied to CQI during aggregation level calculation ([-15 to 15])
+
+  # ----------------------------------------------------------------------------
+  # Physical Random Access Channel (PRACH) Configuration
+  # ----------------------------------------------------------------------------
+  prach:
+    prach_config_index: 1           # PRACH configuration index
+    prach_root_sequence_index: 1    # Zadoff-Chu logical root sequence index (0 to 837)
+    zero_correlation_zone: 0        # Cyclic shift configuration index NCS (0 to 15)
+    fixed_msg3_mcs: 0               # Fixed Modulation and Coding Scheme for Msg3 (0 to 28)
+    max_msg3_harq_retx: 0           # In NTN LEO satellite links, HARQ retransmissions are disabled (0) to eliminate buffer stalling
+    total_nof_ra_preambles: 64      # Total random access preambles (1 to 64)
+    cfra_enabled: false             # Enable Contention-Free Random Access (CFRA)
+    preamble_rx_target_pw: -100     # Target received preamble power at gNB receiver in dBm
+    preamble_trans_max: 7           # Maximum preamble transmissions before RACH failure ({3..200})
+    power_ramping_step_db: 4        # Power ramping step per preamble retransmission in dB ({0, 2, 4, 6})
+    nof_ssb_per_ro: 1               # Number of SSB associations per RACH Occasion
+    nof_cb_preambles_per_ssb: 64    # Contention-Based preambles allocated per SSB (1 to 64)
+    nof_prach_guardbands_rbs: 3     # Frequency guard band PRBs adjacent to PRACH occasion (1 to 10)
+
+  # ----------------------------------------------------------------------------
+  # Physical Downlink Shared Channel (PDSCH) Configuration
+  # ----------------------------------------------------------------------------
+  pdsch:
+    min_ue_mcs: 25                  # Minimum allowed DL Modulation and Coding Scheme (0 to 28)
+    max_ue_mcs: 26                  # Maximum allowed DL Modulation and Coding Scheme (0 to 28)
+    fixed_rar_mcs: 0                # Fixed MCS for Random Access Response RAR payload (0 to 28)
+    fixed_sib1_mcs: 5               # Fixed MCS for SIB1 broadcast transmission (0 to 28)
+    nof_harqs: 16                   # Number of parallel DL HARQ processes ({2, 4, 6, 8, 10, 12, 16, 32})
+    max_nof_harq_retxs: 0           # NTN mode: 0 retransmissions (HARQ disabled / blind HARQ) to avoid RTT delay stall
+    harq_retx_timeout: 100          # Timeout in ms waiting for HARQ ACK/NACK before reallocating (10 to 500)
+    max_consecutive_kos: 100        # Max consecutive undecoded feedback packets before RLF
+    mcs_table: qam256               # PDSCH modulation table: qam64, qam256, or qam64lowse
+    min_rb_size: 1                  # Minimum PRBs allocatable per DL grant (1 to 275)
+    max_rb_size: 275                # Maximum PRBs allocatable per DL grant (1 to 275)
+    olla_cqi_inc_step: 0.001        # Outer Loop Link Adaptation (OLLA) CQI increment step (0 to 1)
+    olla_target_bler: 0.01          # Target Block Error Rate for DL link adaptation (0 to 0.5)
+    olla_max_cqi_offset: 4.0        # Maximum dynamic CQI correction offset (FLOAT)
+    dmrs_additional_position: 2     # Additional DM-RS OFDM symbol positions in slot (0 to 3)
+    enable_csi_rs_pdsch_multiplexing: true # Allow CSI-RS REs to puncture PDSCH allocations
+
+  # ----------------------------------------------------------------------------
+  # Physical Uplink Shared Channel (PUSCH) Configuration
+  # ----------------------------------------------------------------------------
+  pusch:
+    min_ue_mcs: 0                   # Minimum allowed UL Modulation and Coding Scheme (0 to 28)
+    max_ue_mcs: 28                  # Maximum allowed UL Modulation and Coding Scheme (0 to 28)
+    nof_harqs: 16                   # Number of parallel UL HARQ processes ({16, 32})
+    max_nof_harq_retxs: 0           # NTN mode: 0 retransmissions for UL transmissions
+    harq_retx_timeout: 100          # UL HARQ feedback timeout in ms (10 to 500)
+    max_consecutive_kos: 100        # Max consecutive lost UL packets before link failure
+    mcs_table: qam256               # PUSCH modulation table: qam64, qam256, or qam64lowse
+    max_rank: 4                     # Maximum supported UL transmission layers/rank (1 to 4)
+    msg3_delta_preamble: 6          # Power offset for Msg3 transmission relative to preamble in dB ([-1 to 6])
+    p0_nominal_with_grant: -76      # P0 nominal power for grant-based PUSCH in dBm
+    msg3_delta_power: 8             # Target power adjustment for Msg3 in dBm ([-6 to 8])
+    max_puschs_per_slot: 16         # Maximum scheduled PUSCH grants per OFDM slot (1 to 16)
+    min_k2: 4                       # Minimum slot delay between UL grant reception and PUSCH transmission (1 to 4)
+    olla_snr_inc_step: 0.001        # OLLA SNR increment step for UL link adaptation
+    olla_target_bler: 0.01          # Target Block Error Rate for UL link adaptation (0 to 0.5)
+    olla_max_snr_offset: 5.0        # Maximum dynamic SNR correction offset in dB
+    dmrs_additional_position: 2     # Additional UL DM-RS symbol positions (0 to 3)
+    min_rb_size: 1                  # Minimum PRBs allocatable per UL grant
+    max_rb_size: 275                # Maximum PRBs allocatable per UL grant
+    enable_cl_loop_pw_control: false # Closed-loop uplink power control (BOOLEAN)
+    enable_phr_bw_adaptation: false # Dynamic bandwidth adaptation using Power Headroom Reports
+    target_sinr: 10.0               # Target PUSCH SINR in dB for closed loop power control ([-5 to 30])
+    ref_path_loss: 70.0             # Reference path loss in dB for open-loop power calculation ([50 to 120])
+    pl_compensation_factor: 1.0     # Alpha path-loss compensation factor (0.4 to 1.0)
+    ema_alpha_cl_pw_control_sinr: 0.5 # EMA smoothing filter factor for UL SINR measurements
+    enable_transform_precoding: false # Enable DFT-s-OFDM (SC-FDMA) instead of CP-OFDM in uplink
+
+  # ----------------------------------------------------------------------------
+  # Physical Uplink Control Channel (PUCCH) Configuration
+  # ----------------------------------------------------------------------------
+  pucch:
+    p0_nominal: -90                 # Nominal power parameter P0 for PUCCH in dBm ([-202 to 24])
+    sr_period_ms: 80                # Extended SR period (80 ms) to avoid PUCCH collisions over high-delay LEO leg
+    formats: f1_and_f2              # Supported PUCCH formats combination ({f0_and_f2, f1_and_f2, f1_and_f3, f1_and_f4})
+    resource_set_size: 8            # Number of PUCCH resources per resource set (1 to 8)
+    nof_cell_res_set_configs: 2     # Number of PUCCH Resource Set configurations per cell (1 to 10)
+    nof_cell_sr_res: 8              # Dedicated F0/F1 PUCCH resources reserved for SR per cell (1 to 100)
+    nof_cell_csi_res: 8             # Dedicated F2/F3/F4 PUCCH resources reserved for CSI per cell (0 to 100)
+    f0_intraslot_freq_hop: false    # Intra-slot frequency hopping for PUCCH Format 0
+    f1_enable_occ: false            # Orthogonal Cover Code (OCC) multiplexing for Format 1
+    f1_nof_cyclic_shifts: 2         # Available cyclic shifts for PUCCH Format 1 ({1, 2, 3, 4, 6, 12})
+    f1_intraslot_freq_hop: false    # Intra-slot frequency hopping for PUCCH Format 1
+    f2_max_nof_rbs: 1               # Maximum PRBs allocated for PUCCH Format 2 resources (1 to 16)
+    f2_intraslot_freq_hop: false    # Intra-slot frequency hopping for PUCCH Format 2
+    min_k1: 4                       # Minimum slot interval K1 between PDSCH and HARQ-ACK on PUCCH (1 to 4)
+    max_consecutive_kos: 100        # Maximum consecutive unreceived PUCCH CSI reports before RLF
+    enable_cl_loop_pw_control: false # Closed loop power control for PUCCH transmissions
+    target_sinr_f0: 10.0            # Target SINR in dB for PUCCH Format 0 ([-10 to 20])
+    target_sinr_f2: 6.0             # Target SINR in dB for PUCCH Format 2 ([-10 to 20])
+    target_sinr_f3: 1.0             # Target SINR in dB for PUCCH Format 3 ([-15 to 10])
+    ema_alpha_cl_pw_control_sinr: 0.5 # EMA filter weight for PUCCH power control
+
+  # ----------------------------------------------------------------------------
+  # Sounding Reference Signal (SRS) Configuration
+  # ----------------------------------------------------------------------------
+  srs:
+    type_enabled: disabled          # SRS mode: disabled, periodic, or aperiodic
+    period_ms: 20                   # Periodic SRS interval in ms ({1..2560})
+    max_nof_sym_per_slot: 2         # Max SRS OFDM symbols per slot (1 to 6)
+    nof_sym_per_resource: 1         # Symbols per SRS resource ({1, 2, 4})
+    freq_domain_shift: 0            # Frequency domain shift index (0 to 268)
+    tx_comb: 4                      # SRS transmission comb spacing ({2, 4})
+    cyclic_shift_reuse: 1           # Cyclic shift reuse pattern index ({1, 2, 3, 4, 6})
+    sequence_id_reuse: 1            # Sequence ID reuse factor ({1..30})
+    p0: -84                         # Nominal target power for SRS in dBm ([-202 to 24])
+
+  # ----------------------------------------------------------------------------
+  # Channel State Information (CSI) Reference Signal Configuration
+  # ----------------------------------------------------------------------------
+  csi:
+    csi_rs_enabled: true            # Enable Downlink Channel State Information Reference Signals
+    csi_rs_period: 80               # Extended CSI-RS period (80 ms) for NTN satellite link
+    report_type: periodic           # CSI feedback report type: periodic or aperiodic
+    pwr_ctrl_offset: 0              # Power control offset for CSI-RS REs relative to PDSCH in dB ([-8 to 15])
+
+  # ----------------------------------------------------------------------------
+  # MAC Scheduler Configuration
+  # ----------------------------------------------------------------------------
+  scheduler:
+    nof_preselected_newtx_ues: 1024 # Preselected candidate UEs per scheduling slot (1 to 8192)
+    policy:
+      qos_sched:
+        combine_function: gbr_prioritized # Policy combiner: gbr_prioritized or geometric_mean
+        pf_fairness_coeff: 2.0      # Proportional Fair fairness coefficient (FLOAT, default: 2.0)
+        prio_enabled: true          # Take QoS Flow Priority Level into account for resource allocation
+        pdb_enabled: true           # Enforce Packet Delay Budget (PDB) deadlines in weight calculation
+        gbr_enabled: true           # Enforce Guaranteed Bit Rate (GBR) tokens in weight calculation
+
+  # ----------------------------------------------------------------------------
+  # Timing Advance (TA) Control Loop
+  # ----------------------------------------------------------------------------
+  ta:
+    ta_measurement_slot_period: 80  # Interval in slots between TA estimation updates
+    ta_measurement_slot_prohibit_period: 0 # Prohibit timer in slots after applying a TA command (0 to 10000)
+    ta_cmd_offset_threshold: 1      # Minimum drift threshold in TA units before issuing TA MAC-CE ([-1 to 31])
+    ta_target: 1.0                  # Target UL timing offset relative to slot boundary in samples ([-30 to 30])
+    ta_update_measurement_ul_sinr_threshold: 0.0 # Min UL SINR required to consider TA measurement valid
+    ta_outlier_detection_zscore_threshold: 1.75 # Z-score threshold for outlier TA measurement rejection
+
+  # ----------------------------------------------------------------------------
+  # Connected-Mode Discontinuous Reception (C-DRX)
+  # ----------------------------------------------------------------------------
+  drx:
+    on_duration_timer: 10           # DRX On-Duration timer in 1/32 ms or subframes ({1..1600})
+    inactivity_timer: 0             # DRX Inactivity timer in ms (0 = disabled)
+    retx_timer_dl: 0                # DL Retransmission timer in slots (0 = disabled)
+    retx_timer_ul: 0                # UL Retransmission timer in slots (0 = disabled)
+    long_cycle: 0                   # Long DRX cycle length in slots (0 = disabled)
+
+  # ----------------------------------------------------------------------------
+  # Radio Link Monitoring (RLM)
+  # ----------------------------------------------------------------------------
+  rlm:
+    rlm_resource_type: default_type # RLM reference signal: default_type, ssb, csi_rs, or ssb_and_csi_rs
+
+  # ----------------------------------------------------------------------------
+  # MAC Cell Group Parameters (BSR, PHR, SR)
+  # ----------------------------------------------------------------------------
+  mac_cell_group:
+    bsr_cfg:
+      periodic_bsr_timer: 10        # Periodic Buffer Status Report timer in subframes ({0..2560}, 0=infinity)
+      retx_bsr_timer: 80            # Retransmission BSR timer in subframes ({10..10240})
+    phr_cfg:
+      phr_prohibit_timer: 10        # Power Headroom Report prohibit timer in subframes ({0..1000})
+    sr_cfg:
+      sr_trans_max: 64              # Maximum Scheduling Request transmissions before RACH ({4, 8, 16, 32, 64})
+
+  # ----------------------------------------------------------------------------
+  # System Information Broadcast (SIB) Configuration (includes SIB19 for NTN)
+  # ----------------------------------------------------------------------------
+  sib:
+    si_window_length: 5             # Compact SI scheduling window length in slots for NTN ({5, 10, 20..})
+    t300: 1000                      # RRC Connection Establishment timer in ms ({100..2000})
+    t301: 1000                      # RRC Connection Re-establishment timer in ms ({100..2000})
+    t310: 1000                      # Out-of-sync detection timer in ms ({0..2000})
+    n310: 1                         # Consecutive out-of-sync indications required to start T310 ({1..20})
+    t311: 3000                      # Re-establishment procedure fallback timer in ms ({1000..30000})
+    n311: 1                         # Consecutive in-sync indications required to stop T310 ({1..10})
+    t319: 1000                      # RRC Connection Resume timer in ms ({100..2000})
+    si_sched_info:
+    - si_period: 16                 # Periodic broadcast interval in radio frames (16 = 160 ms)
+      sib_mapping: [2]              # Broadcast SIB2 in this SI message window
+    - si_period: 16                 # Periodic broadcast interval for NTN SIB19
+      sib_mapping: [19]             # Broadcast SIB19 carrying Ephemeris and TA assistance
+      si_window_position: 2         # Offset in SI window for SIB19 scheduling
+    sib2:
+      q_hyst: 3                     # Cell reselection hysteresis in dB ({0..24})
+      thresh_serving_low_p: 0       # Serving cell RSRP threshold for reselection to lower priority layers
+      cell_reselection_priority: 6  # Reselection priority for Band 2 carrier (0 to 7)
+      q_rx_lev_min: -70             # Minimum required RSRP in dBm for cell reselection
+      s_intra_search_p: 62          # RSRP threshold in dB for intra-frequency cell search
+      t_reselection_nr: 1           # Reselection evaluation timer in seconds
+
+# ------------------------------------------------------------------------------
+# Expert Physical Layer (expert_phy) Optimizations
+# ------------------------------------------------------------------------------
+expert_phy:
+  max_proc_delay: 5                 # Maximum allowed DL processing delay in slots (1 to 30)
+  pusch_dec_max_iterations: 6       # Maximum LDPC decoder iterations per code block
+  pusch_dec_enable_early_stop: true # Early termination of LDPC decoder upon parity check convergence
+  pusch_decoder_force_decoding: false # Force LDPC decoder to execute max iterations regardless of syndome
+  pusch_sinr_calc_method: post_equalization # SINR method: channel_estimator, post_equalization, or evm
+  pusch_channel_estimator_fd_strategy: filter # FD channel smoothing: filter, mean, or none
+  pusch_channel_estimator_td_strategy: average # TD channel smoothing: average or interpolate
+  pusch_channel_estimator_cfo_compensation: true # Enable carrier frequency offset compensation in CE
+  pusch_channel_equalizer_algorithm: zf # Equalizer algorithm: zf (Zero-Forcing) or mmse (Minimum Mean Square Error)
+  max_request_headroom_slots: 0     # Processing request headroom size in slots (0 to 30)
+  allow_request_on_empty_uplink_slot: false # Issue UL request even if slot contains no data PDUs
+  enable_phy_tap: false             # Disable internal PHY tap debug harness
+
+# ------------------------------------------------------------------------------
+# Logging Configuration
+# ------------------------------------------------------------------------------
+log:
+  filename: /tmp/scenario6_du2.log   # Destination file for DU2 LEO logs
+  all_level: debug                  # Global log level for DU2
+  f1ap_level: debug                 # F1AP message exchanges
+  f1u_level: debug                  # F1-U GTP-U packets
+  rlc_level: debug                  # RLC AM/UM segmentation and reassembly
+  mac_level: debug                  # MAC multiplexing, TB generation, and HARQ feedback
+  phy_level: debug                  # Baseband PHY execution logs
+
+# ------------------------------------------------------------------------------
+# PCAP Packet Capture Configuration
+# ------------------------------------------------------------------------------
+pcap:
+  f1ap_enable: true                 # Capture F1AP control messages to PCAP
+  f1ap_filename: /tmp/scenario6_du2_f1ap.pcap
+  f1u_enable: true                  # Capture F1-U GTP-U data messages to PCAP
+  f1u_filename: /tmp/scenario6_du2_f1u.pcap
+  rlc_enable: false                 # Capture RLC PDUs to PCAP
+  rlc_filename: /tmp/scenario6_du2_rlc.pcap
+  rlc_rb_type: all                  # RLC PCAP bearer filter: all, srb, or drb
+  mac_enable: false                 # Capture MAC transport blocks to PCAP
+  mac_filename: /tmp/scenario6_du2_mac.pcap
+  mac_type: udp                     # MAC PCAP encapsulation format: dlt or udp
+

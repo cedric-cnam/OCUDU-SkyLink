@@ -1,18 +1,36 @@
 # Scenario 5: CU_L D1_g D2_L - CU-UP Configuration
 
+ntn:
+  sat_id: SAT-CU-01
+  ephemeris_info_ecef:
+    pos_x: -28105880
+    pos_y: 31509747
+    pos_z: -1691895
+    vel_x: 34
+    vel_y: 9
+    vel_z: -385
+  ISLs:
+    N: ''
+    N-Delay: 0
+    E: ''
+    E-Delay: 0
+    S: SAT-DU-01
+    S-Delay: 2000
+    W: ''
+    W-Delay: 0
 cu_up:
   plmn_list:
   - '99970'
   e1ap:
     gateways:
-    - bind_addrs: 127.0.20.2
-      addrs: 127.0.20.1
+    - bind_addrs: 10.20.0.10
+      addrs: 10.20.0.10
   ngu:
     socket:
-    - bind_addr: 127.0.0.1
+    - bind_addr: 10.53.0.30
   f1u:
     socket:
-    - bind_addr: 127.0.10.1
+    - bind_addr: 10.20.0.10
 log:
   filename: /tmp/scenario5_cul_d1g_d2l_cu_up.log
   all_level: debug

@@ -1,0 +1,20 @@
+# MR-DC Real-time Multi-Connectivity Policy Configuration
+#
+# Configures downlink (DL) routing at CU-UP and uplink (UL) routing at srsRAN_UE.
+# Supported ratios:
+#   "dup" - Duplication mode (URLLC packet duplication over both paths)
+#   "1:0" - Primary path only (Terrestrial / MN / DU1)
+#   "0:1" - Secondary path only (Satellite / SN / DU2)
+#   "3:1", "1:1", "N:M" - Weighted round-robin split between Path 1 and Path 2
+
+ue-imei:
+  "356938035643809":
+    DL:
+      traffic_ratio: "3:1"
+    UL:
+      traffic_ratio: "0:1"
+  "353490069873319":
+    DL:
+      traffic_ratio: "3:1"
+    UL:
+      traffic_ratio: "0:1"

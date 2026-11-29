@@ -1,5 +1,5 @@
 # Scenario 4: CU_L D1_L D2_L - DU2 Configuration
-# DU2 Location: LEO Satellite Secondary Payload (10 ms delay, SIB19)
+# DU2 Location: LEO Satellite Secondary Payload (7 ms slant delay, SIB19)
 
 gnb_du_id: 2
 f1ap:
@@ -35,6 +35,8 @@ cell_cfg:
     total_nof_ra_preambles: 64
     nof_ssb_per_ro: 1
     nof_cb_preambles_per_ssb: 64
+    preamble_trans_max: 20
+    ra_resp_window: 40
     max_msg3_harq_retx: 0
   pdsch:
     mcs_table: qam256
@@ -44,9 +46,52 @@ cell_cfg:
     max_nof_harq_retxs: 0
   pusch:
     mcs_table: qam256
-    max_nof_harq_retxs: 0
     max_ue_mcs: 28
     nof_harqs: 16
+    max_nof_harq_retxs: 0
+  ntn:
+    sat_id: SAT-DU-01
+    ISLs:
+      N: SAT-CU-01
+      N-Delay: 2000
+      E: ''
+      E-Delay: 0
+      S: ''
+      S-Delay: 0
+      W: ''
+      W-Delay: 0
+    cell_specific_koffset: 14
+    epoch_timestamp: '2026-01-01T00:00:00'
+    ta_info:
+      ta_common: 0
+    ephemeris_info_ecef:
+      pos_x: -28105880
+      pos_y: 31509747
+      pos_z: -1691895
+      vel_x: 34
+      vel_y: 9
+      vel_z: -385
+  sib:
+    si_window_length: 5
+    si_sched_info:
+    - si_period: 16
+      sib_mapping:
+      - 2
+    - si_period: 16
+      sib_mapping:
+      - 19
+      si_window_position: 2
+    sib2:
+      q_hyst: 3
+      thresh_serving_low_p: 0
+      cell_reselection_priority: 6
+      q_rx_lev_min: -70
+      s_intra_search_p: 62
+      t_reselection_nr: 1
+  pucch:
+    sr_period_ms: 320
+  csi:
+    csi_rs_period: 80
 log:
   filename: /tmp/scenario4_cul_d1l_d2l_du2.log
   all_level: debug

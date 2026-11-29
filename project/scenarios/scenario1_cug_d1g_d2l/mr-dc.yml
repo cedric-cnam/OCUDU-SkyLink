@@ -1,0 +1,11 @@
+ue-imei:
+  '356938035643809':
+    DL:
+      traffic_ratio: '3:1'
+    UL:
+      traffic_ratio: '3:1'
+  '353490069873319':
+    DL:
+      traffic_ratio: '3:1'
+    UL:
+      traffic_ratio: '3:1'

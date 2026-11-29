@@ -28,16 +28,15 @@ sudo pkill -9 -x tail 2>/dev/null || true
 
 # 2. Kill Python scripts using character brackets to avoid self-match in pkill -f
 sudo pkill -9 -f "[a]uto_switch" 2>/dev/null || true
-sudo pkill -9 -f "[u]e_benchmark_client" 2>/dev/null || true
-sudo pkill -9 -f "[s]erver.py" 2>/dev/null || true
+sudo pkill -9 -f "[z]mq_delay_relay" 2>/dev/null || true
 
 # 3. Kill any remaining processes holding virtual radio / test ports
-sudo fuser -k -9 2000/tcp 2001/tcp 3000/tcp 3001/tcp 8080/tcp 5201/tcp 2>/dev/null || true
+sudo fuser -k -9 2000/tcp 2001/tcp 3000/tcp 3001/tcp 5201/tcp 2>/dev/null || true
 sleep 1
 
-echo "[*] Removing temporary control files and scenario logs (/tmp)..."
-rm -f /tmp/pdcp_split_ratio
-rm -f /tmp/switch_*.log /tmp/run_ue.log /tmp/scenario*.log /tmp/sim_*.log /tmp/web_server.log
+echo "[*] Removing temporary scenario logs (/tmp)..."
+rm -f /tmp/ue_uplink_pdcp.log /tmp/ue_downlink_pdcp.log
+rm -f /tmp/switch_*.log /tmp/run_ue.log /tmp/scenario*.log /tmp/isl_*.log
 
 echo "[*] Resetting UE network namespaces (ue_mn, ue_sn)..."
 sudo ip netns del ue_mn 2>/dev/null || true
@@ -46,6 +45,12 @@ sudo ip netns add ue_mn 2>/dev/null || true
 sudo ip netns exec ue_mn ip link set lo up 2>/dev/null || true
 sudo ip netns add ue_sn 2>/dev/null || true
 sudo ip netns exec ue_sn ip link set lo up 2>/dev/null || true
+
+# Cleanup scenario namespaces and veth pairs if present
+DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" >/dev/null 2>&1 && pwd)"
+if [ -f "$DIR/cleanup_namespaces.sh" ]; then
+    sudo bash "$DIR/cleanup_namespaces.sh" 2>/dev/null || true
+fi
 
 # Restore terminal tty flags cleanly
 stty sane 2>/dev/null || true

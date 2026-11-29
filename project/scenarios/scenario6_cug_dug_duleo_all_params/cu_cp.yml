@@ -1,0 +1,293 @@
+# ==============================================================================
+# Scenario 6: CU Ground + DU Ground (DU1) + DU LEO (DU2)
+# Component: O-CU-CP (Open Central Unit - Control Plane)
+# Network Deployment: Terrestrial Core / Ground Data Center
+# Architecture: 3GPP Rel-17 Split 8 / Dual Connectivity (NR-DC)
+# ==============================================================================
+# This configuration file exposes ALL configurable parameters for the O-CU-CP,
+# including optional and default fields, to allow comprehensive customization.
+# ==============================================================================
+
+# ------------------------------------------------------------------------------
+# Top-Level gNodeB Identity Parameters
+# ------------------------------------------------------------------------------
+gnb_id: 411                         # Unique 3GPP gNodeB identifier (UINT, range: 0 to 2^gnb_id_bit_length - 1)
+gnb_id_bit_length: 22               # Bit length allocated for gNB ID in NCI (INT in range [22 - 32], default: 22)
+ran_node_name: ocucp01              # Human-readable RAN node name broadcast in logs / management
+
+# ------------------------------------------------------------------------------
+# CU-CP Core Control Plane Parameters
+# ------------------------------------------------------------------------------
+cu_cp:
+  max_nof_dus: 16                   # Maximum number of concurrent DU F1-C connections CU-CP can accept (default: 16)
+  max_nof_cu_ups: 16                # Maximum number of concurrent CU-UP E1 connections CU-CP can accept (default: 16)
+  max_nof_ues: 128                  # Maximum number of concurrent connected UEs supported across all DUs (default: 128)
+  max_nof_drbs_per_ue: 8            # Maximum Data Radio Bearers per UE (INT in range [1 - 29], default: 8)
+  inactivity_timer: 7200            # UE/PDU Session/DRB inactivity timer in seconds (INT in range [1 - 7200], default: 120, extended for test stability)
+  enable_rrc_inactive: false        # Enable RRC Inactive state transition on inactivity (false = release UE via RRCRelease, default: false)
+  ran_paging_cycle: 128             # RAN Paging cycle in radio frames for RRC Inactive UEs (UINT in {32, 64, 128, 256}, default: 128)
+  request_pdu_session_timeout: 10   # Timeout in seconds waiting for Core AMF/SMF to respond to PDU session setup (default: 30)
+
+  # ----------------------------------------------------------------------------
+  # AMF / 5G Core (N2 / NGAP) Interface Configuration
+  # ----------------------------------------------------------------------------
+  amf:
+    no_core: false                  # Run CU-CP without 5G Core (test/standalone mode, default: false)
+    amf_reconnection_retry_time: 1000 # Wait time in milliseconds after failed AMF SCTP reconnection attempt (default: 1000)
+    procedure_timeout: 5000         # NGAP procedure response timeout from AMF in milliseconds (default: 5000)
+    addrs: 127.0.0.5                # Core AMF N2 IP address (Open5GS / 5GC AMF N2 interface)
+    port: 38412                     # Standard 3GPP NGAP SCTP port (default: 38412, range [20000 - 40000])
+    bind_addrs: 127.0.0.1           # Local CU-CP IP address to bind for N2 NGAP interface
+    bind_interface: auto            # Network interface name for AMF socket binding (default: auto)
+    supported_tracking_areas:
+    - tac: 1                        # Tracking Area Code (TAC) supported by this CU-CP
+      plmn_list:
+      - plmn: '99970'               # Public Land Mobile Network ID (MCC+MNC, Private 5G testbed: 999 70)
+        tai_slice_support_list:
+        - sst: 1                    # Slice/Service Type (SST: 1 = eMBB, 2 = URLLC, 3 = MIoT)
+
+  # ----------------------------------------------------------------------------
+  # RRC (Radio Resource Control) Protocol Engine
+  # ----------------------------------------------------------------------------
+  rrc:
+    force_reestablishment_fallback: false # Force RRC Reestablishment fallback to RRC Setup (BOOLEAN, default: false)
+    force_resume_fallback: false          # Force RRC Resume fallback to RRC Setup (BOOLEAN, default: false)
+    rrc_procedure_guard_time_ms: 5000    # Guard time in ms added to RRC procedure timeouts (12800ms covers high RTT on DU2 LEO NTN leg)
+
+  # ----------------------------------------------------------------------------
+  # Security & Ciphering / Integrity Indication
+  # ----------------------------------------------------------------------------
+  security:
+    integrity: not_needed           # User plane DRB integrity protection: not_needed, preferred, required (default: not_needed)
+    confidentiality: required       # User plane DRB encryption: required, preferred, not_needed (default: required)
+    nea_pref_list: 'nea0,nea2,nea1' # Ordered preference list for NR Encryption Algorithms (NEA0=Null, NEA2=128-AES, NEA1=128-NEA1)
+    nia_pref_list: 'nia2,nia1,nia3' # Ordered preference list for NR Integrity Algorithms (NIA2=128-AES, NIA1=128-NIA1, NIA3=128-ZUC)
+
+  # ----------------------------------------------------------------------------
+  # E1AP (CU-CP <-> CU-UP) Interface Configuration
+  # ----------------------------------------------------------------------------
+  e1ap:
+    bind_addrs: 127.0.20.1          # Local bind IP address for E1AP SCTP server (list or single IP)
+    procedure_timeout: 5000         # Time in milliseconds CU-CP waits for CU-UP response (default: 1000)
+    sctp_rto_initial: -1            # SCTP initial Retransmission Timeout in ms (-1 = OS system default)
+    sctp_rto_min: -1                # SCTP minimum Retransmission Timeout in ms (-1 = OS system default)
+    sctp_rto_max: -1                # SCTP maximum Retransmission Timeout in ms (-1 = OS system default)
+    sctp_init_max_attempts: -1      # Maximum SCTP INIT attempts (-1 = OS default)
+    sctp_max_init_timeo: -1         # Maximum SCTP INIT timeout in ms (-1 = OS default)
+    sctp_hb_interval: 30000         # SCTP Heartbeat interval in ms (default: 30000)
+    sctp_assoc_max_retx: 10         # Maximum SCTP association retransmissions before failure (default: 10)
+    sctp_nodelay: true              # Disable Nagle's algorithm for minimal SCTP packet latency (BOOLEAN, default: true)
+
+  # ----------------------------------------------------------------------------
+  # F1AP (CU-CP <-> DUs) Interface Configuration
+  # ----------------------------------------------------------------------------
+  f1ap:
+    bind_addrs: 127.0.10.1          # Local bind IP address for F1AP SCTP server (connects DU1 Ground and DU2 LEO)
+    procedure_timeout: 5000         # Time in milliseconds CU-CP waits for DU response (default: 1000)
+    sctp_rto_initial: -1            # SCTP initial Retransmission Timeout in ms (-1 = OS system default)
+    sctp_rto_min: -1                # SCTP minimum Retransmission Timeout in ms (-1 = OS system default)
+    sctp_rto_max: -1                # SCTP maximum Retransmission Timeout in ms (-1 = OS system default)
+    sctp_init_max_attempts: -1      # Maximum SCTP INIT attempts (-1 = OS default)
+    sctp_max_init_timeo: -1         # Maximum SCTP INIT timeout in ms (-1 = OS default)
+    sctp_hb_interval: 30000         # SCTP Heartbeat interval in ms (default: 30000)
+    sctp_assoc_max_retx: 10         # Maximum SCTP association retransmissions before failure (default: 10)
+    sctp_nodelay: true              # Disable Nagle's algorithm on F1-C socket (BOOLEAN, default: true)
+
+  # ----------------------------------------------------------------------------
+  # XnAP (gNodeB <-> gNodeB Inter-gNB) Interface Configuration
+  # ----------------------------------------------------------------------------
+  xnap:
+    procedure_timeout: 5000         # Time in ms XnAP waits for peer gNB response (default: 5000)
+    reconnect_timer: 10000          # Backoff time in ms before reconnecting to peer XnAP node (default: 10000)
+
+  # ----------------------------------------------------------------------------
+  # Mobility & Handover Management
+  # ----------------------------------------------------------------------------
+  mobility:
+    trigger_handover_from_measurements: false # Auto-initiate HO when neighbor cell RSRP exceeds threshold (default: false)
+    trigger_cho_on_ue_setup: false            # Auto-trigger Conditional Handover (CHO) upon UE initial setup (default: false)
+    cho_timeout_ms: 10000                     # Conditional Handover execution timeout in ms (default: 10000)
+
+# ------------------------------------------------------------------------------
+# Logging Configuration
+# ------------------------------------------------------------------------------
+log:
+  filename: /tmp/scenario6_cu_cp.log # Absolute path for CU-CP log file
+  all_level: debug                  # Global log level for all protocols (none, error, warning, info, debug)
+  lib_level: debug                  # Generic support library log level
+  pdcp_level: debug                 # PDCP protocol layer log level
+  rrc_level: debug                  # RRC state machine and ASN.1 message log level
+  ngap_level: debug                 # N2 NGAP interface log level
+  e1ap_level: debug                 # E1AP interface log level
+  f1ap_level: debug                 # F1AP interface log level
+  xnap_level: debug                 # XnAP interface log level
+  nrppa_level: debug                # NRPPa positioning protocol log level
+  e2ap_level: warning               # O-RAN E2 interface log level
+  config_level: none                # Configuration parser log level
+
+# ------------------------------------------------------------------------------
+# PCAP Packet Capture Configuration
+# ------------------------------------------------------------------------------
+pcap:
+  ngap_enable: true                 # Capture N2 NGAP control packets to PCAP file (BOOLEAN)
+  ngap_filename: /tmp/scenario6_cu_cp_ngap.pcap # File destination for NGAP captures
+  f1ap_enable: true                 # Capture F1AP control packets (F1-C to DU1 and DU2)
+  f1ap_filename: /tmp/scenario6_cu_cp_f1ap.pcap # File destination for F1AP captures
+  e1ap_enable: true                 # Capture E1AP control packets (E1 to CU-UP)
+  e1ap_filename: /tmp/scenario6_cu_cp_e1ap.pcap # File destination for E1AP captures
+  xnap_enable: false                # Capture XnAP packets (disabled when no external Xn peer configured)
+  xnap_filename: /tmp/scenario6_cu_cp_xnap.pcap
+  e2ap_enable: false                # Capture E2AP O-RAN near-RT RIC packets
+  e2ap_cu_cp_filename: /tmp/scenario6_cu_cp_e2ap.pcap
+
+# ------------------------------------------------------------------------------
+# Internal Memory Buffer Pool Configuration
+# ------------------------------------------------------------------------------
+buffer_pool:
+  nof_segments: 1048576             # Total pre-allocated buffer pool segments (UINT, default: 1048576)
+  segment_size: 2048                # Size of each buffer pool memory segment in bytes (UINT, default: 2048)
+
+# ------------------------------------------------------------------------------
+# Quality of Service (QoS) & Radio Bearer Profiles
+# ------------------------------------------------------------------------------
+qos:
+  # --- 5QI 1: Conversational Voice (VoNR) ---
+  - five_qi: 1
+    pdcp:
+      tx:
+        sn: 18                      # Sequence number bit length: 12 or 18 (default: 18)
+        discard_timer: 100          # Discard timer in ms (-1 = infinity, 100ms for delay-sensitive voice)
+        status_report_required: false # Require PDCP status report on handover
+      rx:
+        sn: 18
+        t_reordering: 1             # PDCP reordering timer in ms (low latency for voice)
+        out_of_order_delivery: false # Allow out-of-order delivery to upper layers
+    f1u_cu_up:
+      backoff_timer: 5              # CU-UP GTP-U queue backoff timer in ms
+    f1u_du:
+      backoff_timer: 5              # DU GTP-U queue backoff timer in ms
+    rlc:
+      mode: um-bidir                # Unacknowledged Mode bidirectional (no retransmissions for real-time voice)
+      um-bidir:
+        tx:
+          sn: 12                    # RLC UM Sequence number length: 6 or 12 bits
+          queue-size: 16384         # Max RLC queue length in SDUs
+          queue-bytes: 6172672      # Max RLC queue memory size in bytes
+        rx:
+          sn: 12
+          t-reassembly: 50          # RLC UM Reassembly timer in ms
+
+  # --- 5QI 2: Conversational Video ---
+  - five_qi: 2
+    pdcp:
+      tx:
+        sn: 18
+        discard_timer: 150          # Packet Delay Budget: 150ms
+        status_report_required: false
+      rx:
+        sn: 18
+        t_reordering: 1
+        out_of_order_delivery: false
+    f1u_cu_up:
+      backoff_timer: 5
+    f1u_du:
+      backoff_timer: 5
+    rlc:
+      mode: um-bidir
+      um-bidir:
+        tx:
+          sn: 12
+          queue-size: 16384
+          queue-bytes: 6172672
+        rx:
+          sn: 12
+          t-reassembly: 50
+
+  # --- 5QI 5: IMS Signaling (High Reliability AM) ---
+  - five_qi: 5
+    pdcp:
+      tx:
+        sn: 18
+        discard_timer: -1           # Never discard IMS signaling messages
+        status_report_required: false
+      rx:
+        sn: 18
+        t_reordering: 100
+        out_of_order_delivery: false
+    f1u_cu_up:
+      backoff_timer: 5
+    f1u_du:
+      backoff_timer: 5
+    rlc:
+      mode: am                      # Acknowledged Mode (guaranteed delivery with ARQ)
+      am:
+        tx:
+          sn: 18                    # RLC AM SN length: 12 or 18 bits
+          t-poll-retransmit: 100    # Poll retransmit timer in ms
+          max-retx-threshold: 32    # Maximum ARQ retransmissions before link failure
+          poll-pdu: -1              # Number of PDUs to transmit before polling (-1 = infinite)
+          poll-byte: -1             # Number of bytes to transmit before polling (-1 = infinite)
+          queue-size: 16384
+          queue-bytes: 6172672
+        rx:
+          sn: 18
+          t-reassembly: 15          # RLC reassembly timer in ms
+          t-status-prohibit: 10     # Min interval between STATUS report transmissions in ms
+
+  # --- 5QI 7: Mission-Critical Video / Low-Latency Gaming ---
+  - five_qi: 7
+    pdcp:
+      tx:
+        sn: 18
+        discard_timer: 100
+        status_report_required: false
+      rx:
+        sn: 18
+        t_reordering: 1
+        out_of_order_delivery: false
+    f1u_cu_up:
+      backoff_timer: 5
+    f1u_du:
+      backoff_timer: 5
+    rlc:
+      mode: um-bidir
+      um-bidir:
+        tx:
+          sn: 12
+          queue-size: 16384
+          queue-bytes: 6172672
+        rx:
+          sn: 12
+          t-reassembly: 50
+
+  # --- 5QI 9: Default Internet / Best-Effort Bearer (NR-DC Leg) ---
+  - five_qi: 9
+    pdcp:
+      tx:
+        sn: 18
+        discard_timer: -1           # Infinite discard timer for standard TCP/IP data
+        status_report_required: false
+      rx:
+        sn: 18
+        t_reordering: 100          # Reordering timer covers differential delay between DU1 (TN) and DU2 (NTN)
+        out_of_order_delivery: false
+    f1u_cu_up:
+      backoff_timer: 5
+    f1u_du:
+      backoff_timer: 5
+    rlc:
+      mode: am
+      am:
+        tx:
+          sn: 18
+          t-poll-retransmit: 100
+          max-retx-threshold: 32
+          poll-pdu: -1
+          poll-byte: -1
+          queue-size: 16384
+          queue-bytes: 6172672
+        rx:
+          sn: 18
+          t-reassembly: 15
+          t-status-prohibit: 10
+

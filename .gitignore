@@ -85,13 +85,10 @@ project/pdcp_split_ratio
 *.pptx_slides_extracted.txt
 
 # ============================================================
-# Agent / tool internals
+# Local evaluation results, figures, and internal docs
 # ============================================================
-.agents/
-project/scripts/git_branch_push.py
-
-# ============================================================
-# Scratch / test scripts generated during development
-# ============================================================
-test_font.py
-run_generators.py
+project/results/
+project/figures/
+project/docs/
+__pycache__/
+project/**/__pycache__/

@@ -1,12 +1,31 @@
 # Scenario 5: CU_L D1_g D2_L - CU-CP Configuration
 # CU Location: LEO Satellite
 
+ntn:
+  sat_id: SAT-CU-01
+  ephemeris_info_ecef:
+    pos_x: -28105880
+    pos_y: 31509747
+    pos_z: -1691895
+    vel_x: 34
+    vel_y: 9
+    vel_z: -385
+  ISLs:
+    N: ''
+    N-Delay: 0
+    E: ''
+    E-Delay: 0
+    S: SAT-DU-01
+    S-Delay: 2000
+    W: ''
+    W-Delay: 0
+ran_node_name: ocucp_leo01
 cu_cp:
   request_pdu_session_timeout: 30
   inactivity_timer: 7200
   amf:
-    addrs: 127.0.0.5
-    bind_addrs: 127.0.0.1
+    addrs: 10.53.0.10
+    bind_addrs: 10.53.0.30
     supported_tracking_areas:
     - tac: 1
       plmn_list:
@@ -14,9 +33,9 @@ cu_cp:
         tai_slice_support_list:
         - sst: 1
   e1ap:
-    bind_addrs: 127.0.20.1
+    bind_addrs: 10.20.0.10
   f1ap:
-    bind_addrs: 127.0.10.1
+    bind_addrs: 10.20.0.10
   rrc:
     rrc_procedure_guard_time_ms: 12800
 log:

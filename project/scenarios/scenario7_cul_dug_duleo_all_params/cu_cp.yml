@@ -1,0 +1,316 @@
+# ==============================================================================
+# Scenario 7: CU LEO + DU Ground (DU1) + DU LEO (DU2)
+# Component: O-CU-CP (Open Central Unit - Control Plane)
+# Network Deployment: Spaceborne LEO Satellite Payload (LEO Orbit ~600 km)
+# Architecture: 3GPP Rel-17 Split 8 / Spaceborne CU / Dual Connectivity (NR-DC)
+# ==============================================================================
+# This configuration file exposes ALL configurable parameters for the spaceborne
+# O-CU-CP, including orbital Feeder Link AMF connectivity, extended RRC guard
+# timers, E1AP, F1AP, memory buffer pools, and comprehensive 5QI QoS profiles.
+# ==============================================================================
+
+# ------------------------------------------------------------------------------
+# Top-Level gNodeB Identity Parameters
+# ------------------------------------------------------------------------------
+gnb_id: 411                         # Unique 3GPP gNodeB identifier (UINT, range: 0 to 2^gnb_id_bit_length - 1)
+gnb_id_bit_length: 22               # Bit length allocated for gNB ID in NCI (INT in range [22 - 32], default: 22)
+ran_node_name: ocucp_leo01          # Spaceborne LEO satellite CU-CP RAN node identifier
+
+# ------------------------------------------------------------------------------
+# Satellite Topology & ISL Context (Spaceborne CU Node)
+# ------------------------------------------------------------------------------
+ntn:
+  sat_id: "SAT-CU-01"
+  ephemeris_info_ecef:
+    pos_x: -28105880
+    pos_y: 31509747
+    pos_z: -1691895
+    vel_x: 34
+    vel_y: 9
+    vel_z: -385
+  ISLs:
+    N: ""
+    N-Delay: 0
+    E: ""
+    E-Delay: 0
+    S: "SAT-DU-01"
+    S-Delay: 2000
+    W: ""
+    W-Delay: 0
+
+# ------------------------------------------------------------------------------
+# CU-CP Core Control Plane Parameters (Spaceborne Payload)
+# ------------------------------------------------------------------------------
+cu_cp:
+  max_nof_dus: 16                   # Maximum concurrent DU F1-C connections (handles both Ground Gateway DUs and ISL DUs)
+  max_nof_cu_ups: 16                # Maximum concurrent CU-UP connections
+  max_nof_ues: 128                  # Maximum concurrent connected UEs in satellite footprint
+  max_nof_drbs_per_ue: 8            # Maximum Data Radio Bearers per UE (INT in range [1 - 29], default: 8)
+  inactivity_timer: 7200            # UE/PDU Session/DRB inactivity timer in seconds (extended for satellite pass continuity)
+  enable_rrc_inactive: false        # Enable RRC Inactive state (false = explicit RRCRelease upon inactivity)
+  ran_paging_cycle: 128             # RAN Paging cycle in radio frames (UINT in {32, 64, 128, 256}, default: 128)
+  request_pdu_session_timeout: 30   # Timeout in seconds waiting for Core AMF/SMF response over satellite Feeder Link
+
+  # ----------------------------------------------------------------------------
+  # AMF / 5G Core (N2 / NGAP) Interface via Satellite Feeder Link
+  # ----------------------------------------------------------------------------
+  amf:
+    no_core: false                  # Standalone execution mode without 5GC (default: false)
+    amf_reconnection_retry_time: 1000 # Wait time in ms after failed feeder link AMF reconnection attempt
+    procedure_timeout: 5000         # NGAP procedure response timeout in ms
+    addrs: 127.0.0.5                # Terrestrial 5G Core AMF N2 IP address (via satellite ground gateway feeder link)
+    port: 38412                     # Standard 3GPP NGAP SCTP port (default: 38412)
+    bind_addrs: 127.0.0.1           # Spaceborne CU-CP IP address to bind for N2 NGAP interface
+    bind_interface: auto            # Network interface name for AMF socket binding
+    supported_tracking_areas:
+    - tac: 1                        # Satellite Footprint Tracking Area Code (TAC)
+      plmn_list:
+      - plmn: '99970'               # Satellite Private 5G Network PLMN ID (999 70)
+        tai_slice_support_list:
+        - sst: 1                    # eMBB Slice/Service Type
+
+  # ----------------------------------------------------------------------------
+  # RRC (Radio Resource Control) Protocol Engine (Satellite Timers)
+  # ----------------------------------------------------------------------------
+  rrc:
+    force_reestablishment_fallback: false # Force RRC Reestablishment fallback to RRC Setup
+    force_resume_fallback: false          # Force RRC Resume fallback to RRC Setup
+    rrc_procedure_guard_time_ms: 12800    # Guard time in ms added to RRC timeouts (accommodates LEO orbital round-trip latency)
+
+  # ----------------------------------------------------------------------------
+  # Security & Ciphering / Integrity Indication
+  # ----------------------------------------------------------------------------
+  security:
+    integrity: not_needed           # User plane DRB integrity protection (not_needed, preferred, required)
+    confidentiality: required       # User plane DRB encryption (required, preferred, not_needed)
+    nea_pref_list: 'nea0,nea2,nea1' # Ordered preference list for NR Encryption Algorithms (NEA0=Null, NEA2=128-AES, NEA1=128-NEA1)
+    nia_pref_list: 'nia2,nia1,nia3' # Ordered preference list for NR Integrity Algorithms (NIA2=128-AES, NIA1=128-NIA1, NIA3=128-ZUC)
+
+  # ----------------------------------------------------------------------------
+  # E1AP (Spaceborne CU-CP <-> Spaceborne CU-UP) Interface Configuration
+  # ----------------------------------------------------------------------------
+  e1ap:
+    bind_addrs: 127.0.20.1          # Onboard inter-process E1AP SCTP bind IP address
+    procedure_timeout: 5000         # Time in milliseconds CU-CP waits for CU-UP response
+    sctp_rto_initial: -1            # SCTP initial Retransmission Timeout in ms (-1 = OS default)
+    sctp_rto_min: -1                # SCTP minimum Retransmission Timeout in ms
+    sctp_rto_max: -1                # SCTP maximum Retransmission Timeout in ms
+    sctp_init_max_attempts: -1      # Maximum SCTP INIT attempts
+    sctp_max_init_timeo: -1         # Maximum SCTP INIT timeout in ms
+    sctp_hb_interval: 30000         # SCTP Heartbeat interval in ms
+    sctp_assoc_max_retx: 10         # Maximum SCTP association retransmissions
+    sctp_nodelay: true              # Disable Nagle's algorithm for low latency
+
+  # ----------------------------------------------------------------------------
+  # F1AP (Spaceborne CU-CP <-> DUs) Interface Configuration
+  # ----------------------------------------------------------------------------
+  f1ap:
+    bind_addrs: 127.0.10.1          # F1AP SCTP bind IP (connects DU1 Ground Station and DU2 LEO Satellite)
+    procedure_timeout: 5000         # Time in milliseconds CU-CP waits for DU response
+    sctp_rto_initial: -1            # SCTP initial Retransmission Timeout in ms
+    sctp_rto_min: -1                # SCTP minimum Retransmission Timeout in ms
+    sctp_rto_max: -1                # SCTP maximum Retransmission Timeout in ms
+    sctp_init_max_attempts: -1      # Maximum SCTP INIT attempts
+    sctp_max_init_timeo: -1         # Maximum SCTP INIT timeout in ms
+    sctp_hb_interval: 30000         # SCTP Heartbeat interval in ms
+    sctp_assoc_max_retx: 10         # Maximum SCTP association retransmissions
+    sctp_nodelay: true              # Disable Nagle's algorithm
+
+  # ----------------------------------------------------------------------------
+  # XnAP (Inter-Satellite / Inter-gNB) Interface Configuration
+  # ----------------------------------------------------------------------------
+  xnap:
+    procedure_timeout: 5000         # Time in ms XnAP waits for peer satellite/gNB response
+    reconnect_timer: 10000          # Backoff time in ms before reconnecting to peer XnAP node
+
+  # ----------------------------------------------------------------------------
+  # Mobility & Handover Management (Satellite Beam & Orbit Handling)
+  # ----------------------------------------------------------------------------
+  mobility:
+    trigger_handover_from_measurements: false # Auto-initiate HO when neighbor cell RSRP exceeds threshold
+    trigger_cho_on_ue_setup: false            # Auto-trigger Conditional Handover (CHO) upon UE initial setup
+    cho_timeout_ms: 10000                     # Conditional Handover execution timeout in ms
+
+# ------------------------------------------------------------------------------
+# Logging Configuration
+# ------------------------------------------------------------------------------
+log:
+  filename: /tmp/scenario7_cul_dug_duleo_cu_cp.log # Spaceborne CU-CP log destination
+  all_level: debug                  # Global log level for all protocols
+  lib_level: debug                  # Generic support library log level
+  pdcp_level: debug                 # PDCP protocol layer log level
+  rrc_level: debug                  # RRC state machine and ASN.1 message log level
+  ngap_level: debug                 # N2 NGAP interface log level
+  e1ap_level: debug                 # E1AP interface log level
+  f1ap_level: debug                 # F1AP interface log level
+  xnap_level: debug                 # XnAP interface log level
+  nrppa_level: debug                # NRPPa positioning protocol log level
+  e2ap_level: warning               # O-RAN E2 interface log level
+  config_level: none                # Configuration parser log level
+
+# ------------------------------------------------------------------------------
+# PCAP Packet Capture Configuration
+# ------------------------------------------------------------------------------
+pcap:
+  ngap_enable: true                 # Capture N2 NGAP control packets to PCAP file
+  ngap_filename: /tmp/scenario7_cu_cp_ngap.pcap # File destination for NGAP captures
+  f1ap_enable: true                 # Capture F1AP control packets (F1-C to DU1 and DU2)
+  f1ap_filename: /tmp/scenario7_cu_cp_f1ap.pcap # File destination for F1AP captures
+  e1ap_enable: true                 # Capture E1AP control packets (E1 to CU-UP)
+  e1ap_filename: /tmp/scenario7_cu_cp_e1ap.pcap # File destination for E1AP captures
+  xnap_enable: false                # Capture XnAP packets
+  xnap_filename: /tmp/scenario7_cu_cp_xnap.pcap
+  e2ap_enable: false                # Capture E2AP O-RAN near-RT RIC packets
+  e2ap_cu_cp_filename: /tmp/scenario7_cu_cp_e2ap.pcap
+
+# ------------------------------------------------------------------------------
+# Internal Memory Buffer Pool Configuration
+# ------------------------------------------------------------------------------
+buffer_pool:
+  nof_segments: 1048576             # Total pre-allocated buffer pool segments (UINT, default: 1048576)
+  segment_size: 2048                # Size of each buffer pool memory segment in bytes (UINT, default: 2048)
+
+# ------------------------------------------------------------------------------
+# Quality of Service (QoS) & Radio Bearer Profiles
+# ------------------------------------------------------------------------------
+qos:
+  # --- 5QI 1: Conversational Voice (VoNR) ---
+  - five_qi: 1
+    pdcp:
+      tx:
+        sn: 18                      # Sequence number bit length: 12 or 18 (default: 18)
+        discard_timer: 100          # Discard timer in ms
+        status_report_required: false
+      rx:
+        sn: 18
+        t_reordering: 1
+        out_of_order_delivery: false
+    f1u_cu_up:
+      backoff_timer: 5
+    f1u_du:
+      backoff_timer: 5
+    rlc:
+      mode: um-bidir
+      um-bidir:
+        tx:
+          sn: 12
+          queue-size: 16384
+          queue-bytes: 6172672
+        rx:
+          sn: 12
+          t-reassembly: 50
+
+  # --- 5QI 2: Conversational Video ---
+  - five_qi: 2
+    pdcp:
+      tx:
+        sn: 18
+        discard_timer: 150
+        status_report_required: false
+      rx:
+        sn: 18
+        t_reordering: 1
+        out_of_order_delivery: false
+    f1u_cu_up:
+      backoff_timer: 5
+    f1u_du:
+      backoff_timer: 5
+    rlc:
+      mode: um-bidir
+      um-bidir:
+        tx:
+          sn: 12
+          queue-size: 16384
+          queue-bytes: 6172672
+        rx:
+          sn: 12
+          t-reassembly: 50
+
+  # --- 5QI 5: IMS Signaling (High Reliability AM) ---
+  - five_qi: 5
+    pdcp:
+      tx:
+        sn: 18
+        discard_timer: -1           # Never discard IMS signaling messages
+        status_report_required: false
+      rx:
+        sn: 18
+        t_reordering: 100
+        out_of_order_delivery: false
+    f1u_cu_up:
+      backoff_timer: 5
+    f1u_du:
+      backoff_timer: 5
+    rlc:
+      mode: am
+      am:
+        tx:
+          sn: 18
+          t-poll-retransmit: 100
+          max-retx-threshold: 32
+          poll-pdu: -1
+          poll-byte: -1
+          queue-size: 16384
+          queue-bytes: 6172672
+        rx:
+          sn: 18
+          t-reassembly: 15
+          t-status-prohibit: 10
+
+  # --- 5QI 7: Mission-Critical Video / Low-Latency Gaming ---
+  - five_qi: 7
+    pdcp:
+      tx:
+        sn: 18
+        discard_timer: 100
+        status_report_required: false
+      rx:
+        sn: 18
+        t_reordering: 1
+        out_of_order_delivery: false
+    f1u_cu_up:
+      backoff_timer: 5
+    f1u_du:
+      backoff_timer: 5
+    rlc:
+      mode: um-bidir
+      um-bidir:
+        tx:
+          sn: 12
+          queue-size: 16384
+          queue-bytes: 6172672
+        rx:
+          sn: 12
+          t-reassembly: 50
+
+  # --- 5QI 9: Default Internet / Best-Effort Bearer (NR-DC Leg) ---
+  - five_qi: 9
+    pdcp:
+      tx:
+        sn: 18
+        discard_timer: -1           # Infinite discard timer for standard TCP/IP data
+        status_report_required: false
+      rx:
+        sn: 18
+        t_reordering: 100          # Reordering timer covers differential delay between DU1 (TN) and DU2 (NTN)
+        out_of_order_delivery: false
+    f1u_cu_up:
+      backoff_timer: 5
+    f1u_du:
+      backoff_timer: 5
+    rlc:
+      mode: am
+      am:
+        tx:
+          sn: 18
+          t-poll-retransmit: 100
+          max-retx-threshold: 32
+          poll-pdu: -1
+          poll-byte: -1
+          queue-size: 16384
+          queue-bytes: 6172672
+        rx:
+          sn: 18
+          t-reassembly: 15
+          t-status-prohibit: 10
+
