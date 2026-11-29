@@ -304,23 +304,6 @@ In case manual transport-level or dynamic time-varying RF delay injection is nee
 
 See [`docs/orbital_delays.md`](docs/orbital_delays.md) for usage details.
 
-## Citation
-
-If you use this project in your research, please cite:
-
-[Author Names], "[Paper Title]," [Conference / Journal], [Year], pp. [Pages], doi: [DOI].
-
-```bibtex
-@INPROCEEDINGS{author2026ntnmrdc,
-  author={[Author Names]},
-  booktitle={[Conference / Journal]},
-  title={[Paper Title]},
-  year={[Year]},
-  pages={[Pages]},
-  doi={[DOI]}
-}
-```
-
 ## License
 
 GPLv3 - see [`LICENSE`](LICENSE), `project/ocudu/`, and `project/srsRAN_4G/` for component license information.
