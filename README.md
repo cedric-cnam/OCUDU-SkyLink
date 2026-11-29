@@ -308,18 +308,16 @@ See [`docs/orbital_delays.md`](docs/orbital_delays.md) for usage details.
 
 If you use this project in your research, please cite:
 
-<!-- Replace placeholders below with your publication details -->
-
-<AUTHOR NAMES>, "<PAPER TITLE>," <CONFERENCE OR JOURNAL>, <YEAR>, pp. <PAGES>, doi: <DOI>.
+[Author Names], "[Paper Title]," [Conference / Journal], [Year], pp. [Pages], doi: [DOI].
 
 ```bibtex
 @INPROCEEDINGS{author2026ntnmrdc,
-  author={<AUTHOR NAMES>},
-  booktitle={<CONFERENCE OR JOURNAL>},
-  title={<PAPER TITLE>},
-  year={2026},
-  pages={},
-  doi={<DOI>}
+  author={[Author Names]},
+  booktitle={[Conference / Journal]},
+  title={[Paper Title]},
+  year={[Year]},
+  pages={[Pages]},
+  doi={[DOI]}
 }
 ```
 
