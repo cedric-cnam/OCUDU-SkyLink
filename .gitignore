@@ -73,10 +73,10 @@ Adaptive Cross-Layer Recovery for PDCP Split Bearers in space-terrestrial Multi-
 O-RAN Integrated Space-Terrestrial Networks_ A Multi-Connectivity Strategy Analysis/
 
 # ============================================================
-# Paper LaTeX sources (kept outside git; use the PDF)
+# Database files
 # ============================================================
-project/*.tex
-project/Sections/
+mongodb/
+mongodb/*
 
 # ============================================================
 # Runtime / temporary project files

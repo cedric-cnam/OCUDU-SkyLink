@@ -31,55 +31,289 @@
 - Two network backends: Linux IP Network Namespaces + ISLs (`scenario5`) and host Loopback (`scenario0`–`4`, `6`–`7`)
 - Automatic primary/secondary link failover via `auto_switch_controller.py` updating `mr-dc.yml`
 
-## Requirements
+# OCUDU-SkyLink
 
-- Linux host with root (`sudo`) privileges for `ip netns` and `tc netem`
-- Build dependencies: CMake (`>= 3.20`), Ninja/Make, GCC/G++, `libzmq3-dev`, `libyaml-cpp-dev`, `libsctp-dev`, `libgtest-dev`, `libfftw3-dev`, `libmbedtls-dev`
-- Open5GS (`open5gs-amfd`, `open5gs-smfd`, `open5gs-upfd`, `mongod`)
-- Python >= 3.8 with `pyyaml` (plus `pyzmq` and `numpy` if using `zmq_delay_relay.py`)
-- Networking tools: `iproute2`, `psmisc`, `iputils-ping`, `iperf3`
+OCUDU-SkyLink is a dual-connectivity / dual-path 5G testbed combining an OCUDU implementation with srsRAN 4G and Open5GS.
 
-## Installation
+This guide explains how to clone, build, configure, and run the testbed either directly on a Linux host or inside a Docker container.
 
-Compile `ocudu` (`ocucp`, `ocuup`, `odu`) and `srsue`:
+## Installation option 1: Native Linux host
+
+Use this option when running directly on a Linux machine with root access.
+
+### Install build dependencies
 
 ```bash
-# Build OCUDU
+sudo apt update
+sudo apt install -y \
+  ca-certificates \
+  curl \
+  gnupg \
+  software-properties-common \
+  build-essential \
+  cmake \
+  ninja-build \
+  make \
+  gcc \
+  g++ \
+  pkg-config \
+  git \
+  libzmq3-dev \
+  libyaml-cpp-dev \
+  libsctp-dev \
+  libgtest-dev \
+  libfftw3-dev \
+  libmbedtls-dev \
+  libboost-program-options-dev \
+  libconfig++-dev \
+  iproute2 \
+  psmisc \
+  iputils-ping \
+  iperf3 \
+  python3 \
+  python3-pip \
+  python3-yaml \
+  python3-zmq \
+  python3-numpy
+```
+
+### Install Open5GS
+
+```bash
+sudo add-apt-repository -y ppa:open5gs/latest
+sudo apt update
+sudo apt install -y open5gs
+```
+
+### Install MongoDB
+
+```bash
+sudo install -d -m 0755 /etc/apt/keyrings
+
+curl -fsSL https://www.mongodb.org/static/pgp/server-8.0.asc | \
+  sudo gpg -o /etc/apt/keyrings/mongodb-server-8.0.gpg --dearmor
+
+echo "deb [ arch=amd64,arm64 signed-by=/etc/apt/keyrings/mongodb-server-8.0.gpg ] https://repo.mongodb.org/apt/ubuntu noble/mongodb-org/8.0 multiverse" | \
+  sudo tee /etc/apt/sources.list.d/mongodb-org-8.0.list > /dev/null
+
+sudo apt update
+sudo apt install -y mongodb-org
+```
+
+### Build OCUDU
+
+Compile `ocucp`, `ocuup`, and `odu` from the repository root:
+
+```bash
 mkdir -p project/ocudu/build
-cd project/ocudu/build
-cmake ..
-cmake --build . --target ocucp ocuup odu -j$(nproc)
 
-# Build dual-path srsUE
-cd /root/internship-repo
-mkdir -p project/srsRAN_4G/build
-cd project/srsRAN_4G/build
-cmake ..
-cmake --build . --target srsue -j$(nproc)
+cmake -S project/ocudu -B project/ocudu/build
+cmake --build project/ocudu/build --target ocucp ocuup odu -j"$(nproc)"
 ```
 
-### Open5GS Core
+### Build srsUE
 
-Register the default MN and SN USIM entries in Open5GS:
+Compile the dual-path `srsue` target from the repository root:
 
 ```bash
-cd /root/internship-repo
-sudo ./project/scripts/open5gs-dbctl add 999700123456780 00112233445566778899aabbccddeeff 63BFA50EE6523365FF14C1F45F88737D
-sudo ./project/scripts/open5gs-dbctl add 999700123456781 00112233445566778899aabbccddeeff 63BFA50EE6523365FF14C1F45F88737D
+mkdir -p project/srsRAN_4G/build
+
+cmake -S project/srsRAN_4G -B project/srsRAN_4G/build
+cmake --build project/srsRAN_4G/build --target srsue -j"$(nproc)"
 ```
 
-Bind Open5GS AMF/UPF to `127.0.0.5` / `127.0.0.1` for Loopback scenarios, or `10.53.0.10` / `10.53.0.11` for IP Network Namespace + ISL scenarios. Confirm services are active:
+### Start MongoDB
+
+Create persistent MongoDB directories inside the repository:
+
+```bash
+mkdir -p mongodb/data mongodb/logs
+```
+
+Start MongoDB:
+
+```bash
+mongod \
+  --bind_ip_all \
+  --dbpath "$(pwd)/mongodb/data" \
+  --logpath "$(pwd)/mongodb/logs/mongod.log" \
+  --fork
+```
+
+MongoDB data and logs are stored inside the cloned repository:
+
+```text
+OCUDU-SkyLink/mongodb/data
+OCUDU-SkyLink/mongodb/logs
+```
+
+This preserves subscriber and simulation data between runs.
+
+### Register Open5GS subscribers
+
+Make the database helper executable:
+
+```bash
+chmod +x project/scripts/open5gs-dbctl
+```
+
+Register the default MN and SN USIM entries:
+
+```bash
+./project/scripts/open5gs-dbctl add \
+  999700123456780 \
+  00112233445566778899aabbccddeeff \
+  63BFA50EE6523365FF14C1F45F88737D
+
+./project/scripts/open5gs-dbctl add \
+  999700123456781 \
+  00112233445566778899aabbccddeeff \
+  63BFA50EE6523365FF14C1F45F88737D
+```
+
+### Start Open5GS core
+
+On a native Linux host with systemd, start the Open5GS services:
+
+```bash
+sudo systemctl start mongod
+sudo systemctl start open5gs-amfd
+sudo systemctl start open5gs-smfd
+sudo systemctl start open5gs-upfd
+```
+
+Check that all services are active:
 
 ```bash
 sudo systemctl status open5gs-amfd open5gs-smfd open5gs-upfd mongod
 ```
+
+### Network configuration
+
+Bind Open5GS AMF/UPF to:
+
+- `127.0.0.5` / `127.0.0.1` for Loopback scenarios
+- `10.53.0.10` / `10.53.0.11` for IP Network Namespace + ISL scenarios
+
+## Installation option 2: Docker
+
+Use this option to run the complete MongoDB and Open5GS environment inside a container.
+
+### Build the Docker image
+
+From the repository root:
+
+```bash
+docker build -f docker/Dockerfile -t ocudu .
+```
+
+The `-f docker/Dockerfile` option is required because the Dockerfile and startup script are located in the `docker/` directory, while the build context is the repository root.
+
+### Start the full stack
+
+```bash
+docker run -d \
+  --name ocudu \
+  --privileged \
+  --network host \
+  --mount type=bind,src="$(pwd)",dst=/workspace \
+  -w /workspace \
+  ocudu \
+  /usr/local/bin/start-services.sh
+```
+
+This automatically starts:
+
+- MongoDB
+- `open5gs-amfd`
+- `open5gs-smfd`
+- `open5gs-upfd`
+
+MongoDB data is stored in:
+
+```text
+OCUDU-SkyLink/mongodb/data
+```
+
+MongoDB logs are stored in:
+
+```text
+OCUDU-SkyLink/mongodb/logs
+```
+
+### Open a shell in the container
+
+```bash
+docker exec -it -w /workspace ocudu bash
+```
+
+### Build OCUDU inside Docker
+
+From `/workspace`, run:
+
+```bash
+mkdir -p project/ocudu/build
+
+cmake -S project/ocudu -B project/ocudu/build
+cmake --build project/ocudu/build --target ocucp ocuup odu -j"$(nproc)"
+```
+
+### Build srsUE inside Docker
+
+From `/workspace`, run:
+
+```bash
+mkdir -p project/srsRAN_4G/build
+
+cmake -S project/srsRAN_4G -B project/srsRAN_4G/build
+cmake --build project/srsRAN_4G/build --target srsue -j"$(nproc)"
+```
+
+### Register subscribers inside Docker
+
+From `/workspace`, run:
+
+```bash
+chmod +x project/scripts/open5gs-dbctl
+
+./project/scripts/open5gs-dbctl add \
+  999700123456780 \
+  00112233445566778899aabbccddeeff \
+  63BFA50EE6523365FF14C1F45F88737D
+
+./project/scripts/open5gs-dbctl add \
+  999700123456781 \
+  00112233445566778899aabbccddeeff \
+  63BFA50EE6523365FF14C1F45F88737D
+```
+
+### Check running services in Docker
+
+```bash
+ps aux | grep -E '[m]ongod|open5gs-(amf|smf|upf)d'
+```
+
+Verify that MongoDB is listening:
+
+```bash
+ss -ltnp | grep 27017
+```
+
+### Docker networking note
+
+Use `--privileged` and `--network host` because the scenarios require:
+
+- Creating Linux network namespaces with `ip netns`
+- Creating and configuring virtual interfaces
+- Modifying routing tables
+- Applying `tc netem` delay, loss, jitter, and bandwidth constraints
+
 
 ## Quick Start
 
 ### Using a pre-configured scenario
 
 ```bash
-cd /root/internship-repo
 
 # Baseline all-ground scenario (Loopback)
 python3 project/scripts/run_scenario.py --scenario 0 --timeout 35 --ping-count 5
