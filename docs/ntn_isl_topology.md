@@ -1,10 +1,12 @@
-# NTN & ISL Configuration (`du2.yml`, `cu_cp.yml`, `cu_up.yml`)
+# NTN & ISL Configuration (`du1.yml`, `du2.yml`, `cu_cp.yml`, `cu_up.yml`)
 
-Satellite topology, orbital coordinates, Inter-Satellite Link (ISL) neighbors, ISL delays, and Rel-17 NTN timing are configured directly in the scenario YAML files (`du2.yml`, `cu_cp.yml`, `cu_up.yml`). No code changes are required.
+Satellite topology, orbital coordinates, Inter-Satellite Link (ISL) neighbors, ISL delays, and Rel-17 NTN timing are configured directly in the scenario YAML files (`du1.yml`, `du2.yml`, `cu_cp.yml`, `cu_up.yml`). No code changes are required.
 
-## Secondary DU Configuration (`du2.yml`)
+## Spaceborne DU Configuration (`du1.yml` and/or `du2.yml`)
 
-In `du2.yml`, add satellite identity, ISL neighbors with delays in microseconds, and Rel-17 NTN assistance parameters under `cell_cfg.ntn` (and `cell_cfg.sib` for SIB19):
+Add `cell_cfg.ntn` (and `cell_cfg.sib` for SIB19) to whichever DU(s) are hosted on a satellite (`du1.yml`, `du2.yml`, or both). Each DU sets its own `sat_id` and its ISL peer satellite IDs in `ISLs` (`N`, `E`, `S`, `W`) with one-way delays in microseconds (`*-Delay`).
+
+- An ISL peer must identify a **different** satellite (`peer != sat_id`). If a DU and CU are co-located on the same satellite (or on the ground), leave the ISL peer empty (`''`) and delay `0`; self-referencing ISL peers (`peer == sat_id`) are invalid and ignored by `odu`.
 
 ```yaml
 cell_cfg:
@@ -43,9 +45,9 @@ cell_cfg:
 ```
 
 Configuration notes for DUs:
-- `cell_cfg.ntn` on `du2.yml` requires `cell_specific_koffset >= 1` (`14` slots matches a 7 ms one-way LEO slant link at 15 kHz SCS).
-- Keep `max_msg3_harq_retx: 0`, `pdsch.max_nof_harq_retxs: 0`, `pusch.max_nof_harq_retxs: 0`, and `prach.ra_resp_window: 40` in `du2.yml` for LEO links.
-- Leave `cell_cfg.ntn` omitted on the primary anchor `du1.yml` so Rel-15 UE initial attach completes cleanly.
+- `cell_cfg.ntn` on a DU requires `cell_specific_koffset >= 1` (`14` slots matches a 7 ms one-way LEO slant link at 15 kHz SCS).
+- Keep `max_msg3_harq_retx: 0`, `pdsch.max_nof_harq_retxs: 0`, and `pusch.max_nof_harq_retxs: 0` on LEO DUs.
+- In the pre-configured hybrid scenarios, `cell_cfg.ntn` is placed on `du2.yml` and omitted on `du1.yml` so Rel-15 UE initial attach completes cleanly on the terrestrial primary cell.
 
 ## Onboard Satellite CU Configuration (`cu_cp.yml`, `cu_up.yml`)
 
@@ -72,4 +74,4 @@ ntn:
     W-Delay: 0
 ```
 
-At startup, `ocucp`, `ocuup`, and `odu` print `SATELLITE TOPOLOGY INITIALIZED` with the active `sat_id`, ECEF coordinates, and ISL neighbors in their `/tmp/scenario*_{cu_cp,cu_up,du2}.log` files.
+At startup, `ocucp`, `ocuup`, and `odu` print `SATELLITE TOPOLOGY INITIALIZED` with the active `sat_id`, ECEF coordinates, and ISL neighbors in their `/tmp/scenario*_{cu_cp,cu_up,du1,du2}.log` files. When any neighbor in `cell_cfg.ntn.ISLs` (`peer != sat_id`) has a non-zero `*-Delay` (`> 0` us), `odu` enforces that one-way latency natively in C++ (`isl_delay_gateway.h`) on both F1-C (`f1c_connection_client`) and F1-U (`gtpu_gateway`) in both Loopback and IP Namespace deployments (`[ISL-DELAY] Enforcing ...`).

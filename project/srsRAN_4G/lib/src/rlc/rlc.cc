@@ -401,18 +401,19 @@ int rlc::add_bearer(uint32_t lcid, const rlc_config_t& cnfg)
   }
 
   std::unique_ptr<rlc_common> rlc_entity;
+  srsue::pdcp_interface_rlc*  target_pdcp = (lcid >= 3 && pdcp_drb != nullptr) ? pdcp_drb : pdcp;
 
   switch (cnfg.rlc_mode) {
     case rlc_mode_t::tm:
-      rlc_entity = std::unique_ptr<rlc_common>(new rlc_tm(logger, lcid, pdcp, rrc));
+      rlc_entity = std::unique_ptr<rlc_common>(new rlc_tm(logger, lcid, target_pdcp, rrc));
       break;
     case rlc_mode_t::am:
       switch (cnfg.rat) {
         case srsran_rat_t::lte:
-          rlc_entity = std::unique_ptr<rlc_common>(new rlc_am(cnfg.rat, logger, lcid, pdcp, rrc, timers));
+          rlc_entity = std::unique_ptr<rlc_common>(new rlc_am(cnfg.rat, logger, lcid, target_pdcp, rrc, timers));
           break;
         case srsran_rat_t::nr:
-          rlc_entity = std::unique_ptr<rlc_common>(new rlc_am(cnfg.rat, logger, lcid, pdcp, rrc, timers));
+          rlc_entity = std::unique_ptr<rlc_common>(new rlc_am(cnfg.rat, logger, lcid, target_pdcp, rrc, timers));
           break;
         default:
           logger.error("AM not supported for this RAT");
@@ -422,10 +423,10 @@ int rlc::add_bearer(uint32_t lcid, const rlc_config_t& cnfg)
     case rlc_mode_t::um:
       switch (cnfg.rat) {
         case srsran_rat_t::lte:
-          rlc_entity = std::unique_ptr<rlc_common>(new rlc_um_lte(logger, lcid, pdcp, rrc, timers));
+          rlc_entity = std::unique_ptr<rlc_common>(new rlc_um_lte(logger, lcid, target_pdcp, rrc, timers));
           break;
         case srsran_rat_t::nr:
-          rlc_entity = std::unique_ptr<rlc_common>(new rlc_um_nr(logger, lcid, pdcp, rrc, timers));
+          rlc_entity = std::unique_ptr<rlc_common>(new rlc_um_nr(logger, lcid, target_pdcp, rrc, timers));
           break;
         default:
           logger.error("UM not supported for this RAT");

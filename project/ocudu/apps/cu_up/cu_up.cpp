@@ -4,6 +4,7 @@
 
 #include "apps/cu_up/cu_up_appconfig_cli11_schema.h"
 #include "apps/cu_up/cu_up_appconfig_validator.h"
+#include "apps/helpers/auto_netns.h"
 #include "apps/helpers/e2/e2_config_translators.h"
 #include "apps/helpers/f1u/f1u_appconfig.h"
 #include "apps/helpers/metrics/metrics_helpers.h"
@@ -230,6 +231,13 @@ int main(int argc, char** argv)
       !o_cu_up_app_unit->on_configuration_validation(not cu_up_cfg.trace_cfg.filename.empty())) {
     report_error("Invalid configuration detected.\n");
   }
+
+  // Auto-provision and enter network namespace derived from YAML config before spawning threads.
+  std::string primary_bind_ip;
+  if (!cu_up_cfg.e1ap_cfg.e1ap_cfgs.empty() && !cu_up_cfg.e1ap_cfg.e1ap_cfgs.front().bind_addresses.empty()) {
+    primary_bind_ip = cu_up_cfg.e1ap_cfg.e1ap_cfgs.front().bind_addresses.front();
+  }
+  auto_netns::configure_and_enter(argc, argv, primary_bind_ip, app_name);
 
   // Set up logging.
   initialize_log(cu_up_cfg.log_cfg.filename);

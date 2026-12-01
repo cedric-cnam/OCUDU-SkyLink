@@ -15,13 +15,11 @@ import subprocess
 import time
 import yaml
 
-BASE_DIR = "/root/internship-repo/project"
+BASE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SCENARIOS_DIR = os.path.join(BASE_DIR, "scenarios")
 OCUDU_BIN = os.path.join(BASE_DIR, "ocudu/build/apps")
 SRSRAN_BIN = os.path.join(BASE_DIR, "srsRAN_4G/build/srsue/src/srsue")
 DBCTL_BIN = os.path.join(BASE_DIR, "scripts/open5gs-dbctl")
-SETUP_ISL_SCRIPT = os.path.join(BASE_DIR, "scripts/setup_isl_network.sh")
-CLEANUP_ISL_SCRIPT = os.path.join(BASE_DIR, "scripts/cleanup_isl_network.sh")
 
 SCENARIO_MAP = {
     "0": "scenario0_cug_d1g_d2g",
@@ -82,8 +80,8 @@ def parse_args():
     parser.add_argument(
         "--isl-delay",
         type=str,
-        default="2000us",
-        help="ISL propagation delay for namespace topologies (default: 2000us)",
+        default="0ms",
+        help="Optional extra tc netem ISL delay for namespace topologies (default: 0ms; du2.yml ISLs.*-Delay is enforced natively in C++)",
     )
     parser.add_argument(
         "--feeder-delay",
@@ -117,14 +115,14 @@ def cleanup(use_netns: bool = False):
         subprocess.run(f"sudo bash {cleanup_sh} >/dev/null 2>&1 || true", shell=True)
     else:
         subprocess.run("sudo pkill -9 -x ocucp ocuup odu srsue >/dev/null 2>&1 || true", shell=True)
-    if use_netns and os.path.exists(CLEANUP_ISL_SCRIPT):
-        subprocess.run(f"sudo bash {CLEANUP_ISL_SCRIPT} >/dev/null 2>&1 || true", shell=True)
+        for ns in ("ns_sat_cu", "ns_sat_du", "ns_ground"):
+            subprocess.run(f"sudo ip netns del {ns} >/dev/null 2>&1 || true", shell=True)
     subprocess.run("stty sane 2>/dev/null || true", shell=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     time.sleep(1)
 
 
 def setup_environment(use_netns: bool, isl_delay: str, feeder_delay: str):
-    """Ensure Open5GS DB subscribers, loopback aliases, and network namespaces exist."""
+    """Ensure Open5GS DB subscribers and ue_mn namespace exist (RAN namespaces/loopback are handled in OCUDU C++)."""
     subprocess.run(
         f"sudo {DBCTL_BIN} add 999700123456780 00112233445566778899aabbccddeeff 63BFA50EE6523365FF14C1F45F88737D || true",
         shell=True,
@@ -139,11 +137,12 @@ def setup_environment(use_netns: bool, isl_delay: str, feeder_delay: str):
     )
 
     if use_netns:
-        print(f"[*] Provisioning ISL IP Network Namespaces (ISL={isl_delay}, Feeder={feeder_delay})...")
-        subprocess.run(f"sudo bash {SETUP_ISL_SCRIPT} {isl_delay} {feeder_delay}", shell=True, check=True)
+        print(
+            f"[*] IP Network Namespaces will be auto-provisioned by OCUDU from YAML configs "
+            f"(Feeder={feeder_delay}, extra tc netem ISL={isl_delay})..."
+        )
     else:
-        # Ensure Open5GS AMF & loopback aliases exist on lo
-        for addr in ["127.0.0.5/8", "127.0.10.1/8", "127.0.10.2/8", "127.0.10.3/8", "127.0.20.1/8", "127.0.20.2/8"]:
+        for addr in ["10.53.0.10/32", "10.53.0.11/32"]:
             subprocess.run(f"sudo ip addr add {addr} dev lo 2>/dev/null || true", shell=True)
 
     # UE network namespace
@@ -263,35 +262,37 @@ def run_single_scenario(
     start_time = time.time()
 
     try:
-        ns_cucp = "sudo ip netns exec ns_sat_cu " if use_netns else "sudo "
-        ns_du1 = "sudo ip netns exec ns_ground " if use_netns else "sudo "
-        ns_du2 = "sudo ip netns exec ns_sat_du " if use_netns else "sudo "
+        netns_env = (
+            f"OCUDU_FEEDER_DELAY={feeder_delay} OCUDU_ISL_TC_DELAY={isl_delay} "
+            if use_netns
+            else ""
+        )
 
         print("[Phase 1/4] Starting RAN Infrastructure Nodes...")
         print("  -> [1/4] Starting CU-CP...")
         subprocess.Popen(
-            f"tail -f /dev/null | {ns_cucp}{OCUDU_BIN}/cu_cp/ocucp -c {cu_cp_cfg} > /tmp/{scenario_name}_cu_cp.log 2>&1",
+            f"tail -f /dev/null | sudo {netns_env}{OCUDU_BIN}/cu_cp/ocucp -c {cu_cp_cfg} > /tmp/{scenario_name}_cu_cp.log 2>&1",
             shell=True,
         )
         time.sleep(2)
 
         print("  -> [2/4] Starting CU-UP...")
         subprocess.Popen(
-            f"tail -f /dev/null | {ns_cucp}{OCUDU_BIN}/cu_up/ocuup -c {cu_up_cfg} > /tmp/{scenario_name}_cu_up.log 2>&1",
+            f"tail -f /dev/null | sudo {netns_env}{OCUDU_BIN}/cu_up/ocuup -c {cu_up_cfg} > /tmp/{scenario_name}_cu_up.log 2>&1",
             shell=True,
         )
         time.sleep(1)
 
         print("  -> [3/4] Starting DU1...")
         subprocess.Popen(
-            f"tail -f /dev/null | {ns_du1}{OCUDU_BIN}/du/odu -c {du1_cfg} --gnb_du_id 1 > /tmp/{scenario_name}_du1.log 2>&1",
+            f"tail -f /dev/null | sudo {netns_env}{OCUDU_BIN}/du/odu -c {du1_cfg} --gnb_du_id 1 > /tmp/{scenario_name}_du1.log 2>&1",
             shell=True,
         )
         time.sleep(3)
 
         print("  -> [4/4] Starting DU2...")
         subprocess.Popen(
-            f"tail -f /dev/null | {ns_du2}{OCUDU_BIN}/du/odu -c {du2_cfg} --gnb_du_id 2 > /tmp/{scenario_name}_du2.log 2>&1",
+            f"tail -f /dev/null | sudo {netns_env}{OCUDU_BIN}/du/odu -c {du2_cfg} --gnb_du_id 2 > /tmp/{scenario_name}_du2.log 2>&1",
             shell=True,
         )
         time.sleep(6)

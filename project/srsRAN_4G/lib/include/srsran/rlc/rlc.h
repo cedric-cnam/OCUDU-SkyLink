@@ -56,6 +56,7 @@ public:
             bsr_callback_t             bsr_callback_);
   void stop();
   void set_pdcp(srsue::pdcp_interface_rlc* pdcp_) { pdcp = pdcp_; }
+  void set_pdcp_drb(srsue::pdcp_interface_rlc* pdcp_drb_) { pdcp_drb = pdcp_drb_; }
 
   void get_metrics(rlc_metrics_t& m, const uint32_t nof_tti);
 
@@ -101,9 +102,10 @@ private:
   void get_buffer_state(uint32_t lcid, uint32_t& tx_queue, uint32_t& prio_tx_queue);
 
   srslog::basic_logger&      logger;
-  byte_buffer_pool*          pool   = nullptr;
-  srsue::pdcp_interface_rlc* pdcp   = nullptr;
-  srsue::rrc_interface_rlc*  rrc    = nullptr;
+  byte_buffer_pool*          pool     = nullptr;
+  srsue::pdcp_interface_rlc* pdcp     = nullptr;
+  srsue::pdcp_interface_rlc* pdcp_drb = nullptr;
+  srsue::rrc_interface_rlc*  rrc      = nullptr;
   srsran::timer_handler*     timers = nullptr;
 
   typedef std::map<uint16_t, std::unique_ptr<rlc_common> >  rlc_map_t;

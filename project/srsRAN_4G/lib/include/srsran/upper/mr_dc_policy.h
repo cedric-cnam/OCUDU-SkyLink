@@ -339,7 +339,7 @@ private:
         }
       }
       // If still not matched, check if there is an entry with default/any IMEI or first entry
-      if (!target_node.IsDefined() && ue_map.size() > 0) {
+      if ((!target_node || !target_node.IsMap()) && ue_map.size() > 0) {
         auto first_it = ue_map.begin();
         std::string first_imei = first_it->first.as<std::string>();
         if (target_imei.empty() || target_imei == "unknown") {
@@ -350,7 +350,7 @@ private:
       }
     }
 
-    if (!target_node.IsDefined()) {
+    if (!target_node || !target_node.IsMap()) {
       log_event("Target IMEI '" + target_imei + "' not found in 'mr-dc.yml'. Falling back to Duplication mode.");
       apply_policy(true, 1, 1, "Duplication mode (IMEI not found)");
       return;

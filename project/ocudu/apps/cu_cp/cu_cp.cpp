@@ -3,6 +3,7 @@
 // Portions of this file may implement 3GPP specifications, which may be subject to additional licensing requirements.
 
 #include "apps/cu_cp/cu_cp_appconfig_cli11_schema.h"
+#include "apps/helpers/auto_netns.h"
 #include "apps/helpers/e2/e2_config_translators.h"
 #include "apps/helpers/metrics/metrics_helpers.h"
 #include "apps/helpers/network/sctp_config_translators.h"
@@ -197,6 +198,11 @@ int main(int argc, char** argv)
   if (!validate_satellite_context(cu_cp_cfg.ntn_sat_ctx, "CU-CP")) {
     report_error("Invalid satellite topology configuration in CU-CP.\n");
   }
+
+  // Auto-provision and enter network namespace derived from YAML config before spawning threads.
+  const std::string primary_bind_ip =
+      !cu_cp_cfg.f1ap_cfg.bind_addrs.empty() ? cu_cp_cfg.f1ap_cfg.bind_addrs.front() : "";
+  auto_netns::configure_and_enter(argc, argv, primary_bind_ip, app_name);
 
   // Set up logging.
   initialize_log(cu_cp_cfg.log_cfg.filename);

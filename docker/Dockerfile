@@ -24,9 +24,14 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
         libfftw3-dev \
         libmbedtls-dev \
         iproute2 \
+        iptables \
+        lksctp-tools \
+        net-tools \
+        procps \
         psmisc \
         iputils-ping \
         iperf3 \
+        tcpdump \
         python3 \
         python3-pip \
         python3-yaml \
@@ -57,8 +62,29 @@ RUN install -d -m 0755 /etc/apt/keyrings \
     && apt-get install -y --no-install-recommends mongodb-org \
     && rm -rf /var/lib/apt/lists/*
 
-# Create persistent MongoDB directories under the bind-mounted workspace.
-RUN mkdir -p /workspace/mongodb/data /workspace/mongodb/logs
+# Patch Open5GS AMF/UPF configs to support both Loopback (127.0.0.5) and
+# IP Network Namespace + ISL scenarios (10.53.0.10 / 10.53.0.11) on PLMN 999/70.
+RUN python3 -c '\
+import yaml; \
+amf_p = "/etc/open5gs/amf.yaml"; \
+amf = yaml.safe_load(open(amf_p)); \
+ngap = amf.setdefault("amf", {}).setdefault("ngap", {}); \
+ngap["server"] = [{"address": "127.0.0.5"}, {"address": "10.53.0.10"}]; \
+amf["amf"]["guami"] = [{"plmn_id": {"mcc": 999, "mnc": 70}, "amf_id": {"region": 2, "set": 1}}]; \
+amf["amf"]["tai"] = [{"plmn_id": {"mcc": 999, "mnc": 70}, "tac": 1}]; \
+amf["amf"]["plmn_support"] = [{"plmn_id": {"mcc": 999, "mnc": 70}, "s_nssai": [{"sst": 1}]}]; \
+yaml.safe_dump(amf, open(amf_p, "w"), sort_keys=False); \
+upf_p = "/etc/open5gs/upf.yaml"; \
+upf = yaml.safe_load(open(upf_p)); \
+upf.setdefault("upf", {}).setdefault("gtpu", {})["server"] = [{"address": "10.53.0.11"}]; \
+yaml.safe_dump(upf, open(upf_p, "w"), sort_keys=False)'
+
+# Create runtime/log directories and persistent MongoDB mount target.
+RUN mkdir -p /var/log/open5gs /workspace/mongodb/data /workspace/mongodb/logs
+
+WORKDIR /workspace
+
+ENV LD_LIBRARY_PATH=/workspace/project/srsRAN_4G/build/lib/src/phy/rf
 
 COPY docker/start-services.sh /usr/local/bin/start-services.sh
 RUN chmod +x /usr/local/bin/start-services.sh
@@ -67,5 +93,5 @@ EXPOSE 27017 38412 36412 2152
 
 USER root
 
-# Starts MongoDB, waits for it, then starts AMF, SMF, and UPF.
+# Initializes loopback/ogstun networking, starts MongoDB + full Open5GS 5G SA core, and seeds test subscribers.
 CMD ["/usr/local/bin/start-services.sh"]

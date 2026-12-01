@@ -377,12 +377,13 @@ drb_setup_result pdu_session_manager_impl::handle_drb_to_setup_item(pdu_session&
                                             new_drb->pdcp->get_tx_lower_interface());
   new_drb->pdcp_to_f1u_adapter.connect_f1u(new_drb->f1u->get_tx_sdu_handler());
 
-  // Space-Terrestrial MR-DC Downlink Cross-Link:
-  // Register primary (UE 0 / MN) or secondary (UE 1 / SN) F1-U handler with the bridge
+  // Space-Terrestrial MR-DC Downlink + Uplink Cross-Link:
+  // Register primary (UE 0 / MN) or secondary (UE 1 / SN) F1-U handlers with the bridge
   if (ue_index == 0) {
-    mrdc_cu_bridge::register_mn(&new_drb->pdcp_to_f1u_adapter, new_drb->f1u->get_tx_sdu_handler());
+    mrdc_cu_bridge::register_mn(
+        &new_drb->pdcp_to_f1u_adapter, new_drb->f1u->get_tx_sdu_handler(), &new_drb->f1u->get_rx_pdu_handler());
   } else {
-    mrdc_cu_bridge::register_sn(new_drb->f1u->get_tx_sdu_handler());
+    mrdc_cu_bridge::register_sn(new_drb->f1u->get_tx_sdu_handler(), &new_drb->f1u_gateway_rx_to_nru_adapter);
   }
 
   // Connect QoS flows to DRB
@@ -528,9 +529,12 @@ pdu_session_manager_impl::modify_pdu_session(const e1ap_pdu_session_res_to_modif
 
       // Update MR-DC bridge with attached handler
       if (ue_index == 0) {
-        mrdc_cu_bridge::register_mn(&drb_iter->second->pdcp_to_f1u_adapter, drb_iter->second->f1u->get_tx_sdu_handler());
+        mrdc_cu_bridge::register_mn(&drb_iter->second->pdcp_to_f1u_adapter,
+                                    drb_iter->second->f1u->get_tx_sdu_handler(),
+                                    &drb_iter->second->f1u->get_rx_pdu_handler());
       } else {
-        mrdc_cu_bridge::register_sn(drb_iter->second->f1u->get_tx_sdu_handler());
+        mrdc_cu_bridge::register_sn(drb_iter->second->f1u->get_tx_sdu_handler(),
+                                    &drb_iter->second->f1u_gateway_rx_to_nru_adapter);
       }
     }
 

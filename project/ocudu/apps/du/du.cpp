@@ -4,7 +4,9 @@
 
 #include "adapters/f1_gateways.h"
 #include "adapters/f1c_test_mode_adapter.h"
+#include "apps/helpers/auto_netns.h"
 #include "apps/helpers/e2/e2_config_translators.h"
+#include "apps/helpers/isl_delay_gateway.h"
 #include "apps/helpers/metrics/metrics_helpers.h"
 #include "apps/helpers/satellite_topology_logger.h"
 #include "apps/services/app_execution_metrics/executor_metrics_manager.h"
@@ -198,6 +200,11 @@ int main(int argc, char** argv)
     report_error("Invalid configuration detected.\n");
   }
 
+  // Auto-provision and enter network namespace derived from YAML config before spawning threads.
+  const std::string primary_bind_ip =
+      !du_cfg.f1ap_cfg.bind_addresses.empty() ? du_cfg.f1ap_cfg.bind_addresses.front() : "";
+  auto_netns::configure_and_enter(argc, argv, primary_bind_ip, app_name);
+
   // Set up logging.
   initialize_log(du_cfg.log_cfg.filename);
   auto log_flusher = make_scope_exit([]() { ocudulog::flush(); });
@@ -225,8 +232,10 @@ int main(int argc, char** argv)
 
   ocudulog::basic_logger&          du_logger = ocudulog::fetch_basic_logger("DU");
 
-  // Log satellite topology context for each NTN cell
-  const auto& du_high_cfg = o_du_app_unit->get_o_du_high_unit_config().du_high_cfg.config;
+  // Log satellite topology context and resolve active ISL backhaul delay (microseconds) for DU cells.
+  const auto& du_high_cfg  = o_du_app_unit->get_o_du_high_unit_config().du_high_cfg.config;
+  uint32_t    isl_delay_us = 0;
+  std::string isl_peer_id;
   for (const auto& cell_cfg : du_high_cfg.cells_cfg) {
     const auto& cell = cell_cfg.cell;
     if (cell.ntn_cfg.has_value() && !cell.ntn_cfg->sat_id.empty()) {
@@ -237,7 +246,37 @@ int main(int argc, char** argv)
       }
       du_sat_ctx.isls = cell.ntn_cfg->isls;
       log_satellite_topology(du_logger, fmt::format("DU Sector {}", cell.sector_id), du_sat_ctx);
+
+      const isl_link_config_t* isl_links[] = {&cell.ntn_cfg->isls.north,
+                                              &cell.ntn_cfg->isls.east,
+                                              &cell.ntn_cfg->isls.south,
+                                              &cell.ntn_cfg->isls.west};
+      for (const auto* link : isl_links) {
+        if (!link->is_enabled()) {
+          continue;
+        }
+        if (link->peer_sat_id == cell.ntn_cfg->sat_id) {
+          du_logger.warning("[ISL-DELAY] Ignoring invalid self-referencing ISL peer '{}' matching local sat_id '{}'",
+                            link->peer_sat_id,
+                            cell.ntn_cfg->sat_id);
+          continue;
+        }
+        if (link->delay_us > isl_delay_us) {
+          isl_delay_us = link->delay_us;
+          isl_peer_id  = link->peer_sat_id;
+        }
+      }
     }
+  }
+  if (isl_delay_us > 0) {
+    du_logger.info("[ISL-DELAY] Enforcing {} us one-way ({} us RTT) native ISL delay on F1-C/F1-U (peer: {})",
+                   isl_delay_us,
+                   isl_delay_us * 2U,
+                   isl_peer_id);
+    fmt::println("[ISL-DELAY] Enforcing {} us one-way ({} us RTT) native ISL delay on F1-C/F1-U (peer: {})",
+                 isl_delay_us,
+                 isl_delay_us * 2U,
+                 isl_peer_id);
   }
   app_services::application_tracer app_tracer;
   if (not du_cfg.trace_cfg.filename.empty()) {
@@ -325,6 +364,9 @@ int main(int argc, char** argv)
                                        *epoll_broker,
                                        workers.get_du_high_executor_mapper().f1c_rx_executor(),
                                        *du_pcaps.f1ap);
+    if (isl_delay_us > 0 && f1c_gw != nullptr) {
+      f1c_gw = std::make_unique<isl_delayed_f1c_client>(std::move(f1c_gw), isl_delay_us);
+    }
   }
 
   // Create F1-U GW.
@@ -362,6 +404,9 @@ int main(int argc, char** argv)
         *epoll_broker,
         workers.get_du_high_executor_mapper().ue_mapper().mac_ul_pdu_executor(to_du_ue_index(0)),
         workers.get_du_high_executor_mapper().f1u_rx_executor());
+    if (isl_delay_us > 0 && f1u_gw != nullptr) {
+      f1u_gw = std::make_unique<isl_delayed_gtpu_gateway>(std::move(f1u_gw), isl_delay_us);
+    }
     f1u_gw_maps.add_gtpu_gateway(sock_cfg.sst, sock_cfg.sd, sock_cfg.five_qi, std::move(f1u_gw));
   }
 

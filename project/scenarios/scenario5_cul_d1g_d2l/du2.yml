@@ -36,7 +36,6 @@ cell_cfg:
     nof_ssb_per_ro: 1
     nof_cb_preambles_per_ssb: 64
     preamble_trans_max: 20
-    ra_resp_window: 40
     max_msg3_harq_retx: 0
   pdsch:
     mcs_table: qam256

@@ -10,6 +10,7 @@
 #include "ocudu/pdcp/pdcp_rx.h"
 #include "ocudu/pdcp/pdcp_tx.h"
 #include "ocudu/sdap/sdap.h"
+#include "f1u_adapters.h"
 #include "mr_dc_policy.h"
 
 #include <atomic>
@@ -26,13 +27,17 @@ class pdcp_f1u_adapter;
 
 /// Registry bridge connecting Master Node (MN) and Secondary Node (SN) F1-U handlers in CU-UP
 struct mrdc_cu_bridge {
-  static inline std::mutex           mtx;
-  static inline pdcp_f1u_adapter*   mn_adapter = nullptr;
-  static inline f1u_tx_sdu_handler* mn_handler = nullptr;
-  static inline f1u_tx_sdu_handler* sn_handler = nullptr;
+  static inline std::mutex                  mtx;
+  static inline pdcp_f1u_adapter*           mn_adapter    = nullptr;
+  static inline f1u_tx_sdu_handler*         mn_handler    = nullptr;
+  static inline f1u_rx_pdu_handler*         mn_rx_handler = nullptr;
+  static inline f1u_tx_sdu_handler*         sn_handler    = nullptr;
+  static inline f1u_gateway_rx_nru_adapter* sn_ul_adapter = nullptr;
 
-  static void register_mn(pdcp_f1u_adapter* adapter, f1u_tx_sdu_handler& handler);
-  static void register_sn(f1u_tx_sdu_handler& handler);
+  static void register_mn(pdcp_f1u_adapter* adapter,
+                          f1u_tx_sdu_handler& handler,
+                          f1u_rx_pdu_handler* rx_handler = nullptr);
+  static void register_sn(f1u_tx_sdu_handler& handler, f1u_gateway_rx_nru_adapter* ul_adapter = nullptr);
   static void unregister_mn(pdcp_f1u_adapter* adapter);
   static void unregister_sn(f1u_tx_sdu_handler* handler = nullptr);
 };
@@ -173,8 +178,9 @@ public:
 
     // Mode 1: URLLC Packet Duplication (dup)
     if (cur_dup) {
-      byte_buffer pdu_copy = pdu.copy();
-      f1u_handler_sn->handle_sdu(std::move(pdu_copy), is_retx);
+      if (auto pdu_copy = pdu.deep_copy(); pdu_copy.has_value()) {
+        f1u_handler_sn->handle_sdu(std::move(pdu_copy.value()), is_retx);
+      }
       f1u_handler_mn->handle_sdu(std::move(pdu), is_retx);
       return;
     }
@@ -217,26 +223,40 @@ private:
   std::atomic<uint32_t> packet_counter{0};
 };
 
-inline void mrdc_cu_bridge::register_mn(pdcp_f1u_adapter* adapter, f1u_tx_sdu_handler& handler)
+inline void mrdc_cu_bridge::register_mn(pdcp_f1u_adapter*   adapter,
+                                        f1u_tx_sdu_handler& handler,
+                                        f1u_rx_pdu_handler* rx_handler)
 {
   std::lock_guard<std::mutex> lock(mtx);
-  mn_adapter = adapter;
-  mn_handler = &handler;
+  mn_adapter    = adapter;
+  mn_handler    = &handler;
+  mn_rx_handler = rx_handler;
   if (mn_adapter != nullptr && sn_handler != nullptr) {
     mn_adapter->connect_f1u_sn(sn_handler);
     ocudulog::fetch_basic_logger("PDCP").info(
         "[CU-UP MR-DC Bridge] Auto-connected SN (DU2) F1-U handler to MN (DU1) PDCP DL adapter.");
   }
+  if (sn_ul_adapter != nullptr && mn_rx_handler != nullptr) {
+    sn_ul_adapter->set_ul_t_pdu_override(mn_rx_handler);
+    ocudulog::fetch_basic_logger("PDCP").info(
+        "[CU-UP MR-DC Bridge] Auto-connected SN (DU2) UL F1-U adapter to MN (DU1) F1-U RX handler.");
+  }
 }
 
-inline void mrdc_cu_bridge::register_sn(f1u_tx_sdu_handler& handler)
+inline void mrdc_cu_bridge::register_sn(f1u_tx_sdu_handler& handler, f1u_gateway_rx_nru_adapter* ul_adapter)
 {
   std::lock_guard<std::mutex> lock(mtx);
-  sn_handler = &handler;
+  sn_handler    = &handler;
+  sn_ul_adapter = ul_adapter;
   if (mn_adapter != nullptr && sn_handler != nullptr) {
     mn_adapter->connect_f1u_sn(sn_handler);
     ocudulog::fetch_basic_logger("PDCP").info(
         "[CU-UP MR-DC Bridge] Auto-connected SN (DU2) F1-U handler to MN (DU1) PDCP DL adapter.");
+  }
+  if (sn_ul_adapter != nullptr && mn_rx_handler != nullptr) {
+    sn_ul_adapter->set_ul_t_pdu_override(mn_rx_handler);
+    ocudulog::fetch_basic_logger("PDCP").info(
+        "[CU-UP MR-DC Bridge] Auto-connected SN (DU2) UL F1-U adapter to MN (DU1) F1-U RX handler.");
   }
 }
 
@@ -244,8 +264,12 @@ inline void mrdc_cu_bridge::unregister_mn(pdcp_f1u_adapter* adapter)
 {
   std::lock_guard<std::mutex> lock(mtx);
   if (mn_adapter == adapter) {
-    mn_adapter = nullptr;
-    mn_handler = nullptr;
+    mn_adapter    = nullptr;
+    mn_handler    = nullptr;
+    mn_rx_handler = nullptr;
+    if (sn_ul_adapter != nullptr) {
+      sn_ul_adapter->set_ul_t_pdu_override(nullptr);
+    }
   }
 }
 
@@ -256,7 +280,11 @@ inline void mrdc_cu_bridge::unregister_sn(f1u_tx_sdu_handler* handler)
     if (mn_adapter != nullptr) {
       mn_adapter->connect_f1u_sn(nullptr);
     }
-    sn_handler = nullptr;
+    if (sn_ul_adapter != nullptr) {
+      sn_ul_adapter->set_ul_t_pdu_override(nullptr);
+    }
+    sn_handler    = nullptr;
+    sn_ul_adapter = nullptr;
   }
 }
 

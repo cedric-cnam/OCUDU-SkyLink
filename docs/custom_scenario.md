@@ -4,27 +4,18 @@ All scenarios can be launched directly from their YAML and `.conf` files without
 
 ## 1. Setup with IP Network Namespaces (`scenario5_cul_d1g_d2l`)
 
-In this mode, CU-CP and CU-UP run in `ns_sat_cu`, DU1 runs in `ns_ground`, and DU2 runs in `ns_sat_du`.
+In this mode, `ocucp`, `ocuup`, and `odu` automatically parse the scenario YAML IP addresses (`apps/helpers/auto_netns.h`), create `ns_sat_cu`, `ns_sat_du`, and `ns_ground` with their virtual interfaces and `/32` routes, and enter their respective namespace via `setns()`. No manual namespace script or `ip netns exec` wrapper is needed.
 
-### Create namespaces and virtual links
-
-```bash
-# Arguments: [ISL_DELAY] [FEEDER_DELAY] (defaults: 2000us and 0ms)
-sudo bash project/scripts/setup_isl_network.sh 2000us 5ms
-
-# Check reachability across all namespace interfaces
-sudo bash project/scripts/verify_isl_network.sh
-```
-
-### Start RAN nodes in their namespaces
+### Start RAN nodes directly (root required for `setns` / `ip netns`)
 
 ```bash
-SCEN=/root/internship-repo/project/scenarios/scenario5_cul_d1g_d2l
+SCEN=project/scenarios/scenario5_cul_d1g_d2l
 
-sudo ip netns exec ns_sat_cu ./project/ocudu/build/apps/cu_cp/ocucp -c $SCEN/cu_cp.yml &
-sudo ip netns exec ns_sat_cu ./project/ocudu/build/apps/cu_up/ocuup -c $SCEN/cu_up.yml &
-sudo ip netns exec ns_ground ./project/ocudu/build/apps/du/odu -c $SCEN/du1.yml --gnb_du_id 1 &
-sudo ip netns exec ns_sat_du ./project/ocudu/build/apps/du/odu -c $SCEN/du2.yml --gnb_du_id 2 &
+# Optionally set OCUDU_FEEDER_DELAY=5ms on ocucp to add tc netem feeder delay
+sudo ./project/ocudu/build/apps/cu_cp/ocucp -c $SCEN/cu_cp.yml &
+sudo ./project/ocudu/build/apps/cu_up/ocuup -c $SCEN/cu_up.yml &
+sudo ./project/ocudu/build/apps/du/odu -c $SCEN/du1.yml --gnb_du_id 1 &
+sudo ./project/ocudu/build/apps/du/odu -c $SCEN/du2.yml --gnb_du_id 2 &
 ```
 
 ### Start UE and run traffic
@@ -42,32 +33,18 @@ sudo ip netns exec ue_mn ip addr show dev tun_srsue
 sudo ip netns exec ue_mn ping 10.45.0.1 -c 5
 ```
 
-### Clean up namespaces
+### Clean up processes and namespaces
 
 ```bash
 sudo bash project/scripts/cleanup.sh
-sudo bash project/scripts/cleanup_isl_network.sh
 ```
 
 ## 2. Setup with Loopback (`scenario0`–`4`, `6`–`7`)
 
-In Loopback mode, every node binds to its `127.0.x.x` address on `lo` and the UE places its TUN interface inside `ue_mn`.
-
-### Add loopback addresses and UE namespace
+In Loopback mode, every node binds to its `127.0.x.x` address on `lo`, and OCUDU automatically ensures required `lo` aliases and `ue_mn` exist on startup:
 
 ```bash
-for addr in 127.0.0.5/8 127.0.10.1/8 127.0.10.2/8 127.0.10.3/8 127.0.20.1/8 127.0.20.2/8; do
-  sudo ip addr add $addr dev lo 2>/dev/null || true
-done
-
-sudo ip netns add ue_mn 2>/dev/null || true
-sudo ip netns exec ue_mn ip link set lo up
-```
-
-### Start nodes and UE
-
-```bash
-SCEN=/root/internship-repo/project/scenarios/scenario4_cul_d1l_d2l
+SCEN=project/scenarios/scenario4_cul_d1l_d2l
 
 sudo ./project/ocudu/build/apps/cu_cp/ocucp -c $SCEN/cu_cp.yml &
 sleep 2

@@ -6,7 +6,7 @@
 
 **Space-Terrestrial 5G NR Multi-Connectivity Emulation Testbed** - A 5G Standalone (SA) Non-Terrestrial Network (NTN) Multi-Radio Dual Connectivity (MR-DC) testbed built on OCUDU and srsRAN with Open5GS.
 
-5G-NTN-MRDC runs a split CU-CP / CU-UP connected to two Distributed Units (`DU1` on Band n3 and `DU2` on Band n2) and a dual-path `srsue`. All topology, satellite ISL neighbors, ISL delays, Rel-17 NTN parameters, and PDCP traffic steering rules are controlled directly from YAML configuration files (`cu_cp.yml`, `cu_up.yml`, `du2.yml`, and `mr-dc.yml`) without editing source code.
+5G-NTN-MRDC runs a split CU-CP / CU-UP connected to two Distributed Units (`DU1` on Band n3 and `DU2` on Band n2) and a dual-path `srsue`. All topology, satellite ISL neighbors, ISL delays, Rel-17 NTN parameters, and PDCP traffic steering rules are controlled directly from YAML configuration files (`cu_cp.yml`, `cu_up.yml`, `du1.yml`, `du2.yml`, and `mr-dc.yml`) without editing source code.
 
 ## Documentation
 
@@ -17,7 +17,7 @@
 
 **Configuration**
 
-- [`docs/ntn_isl_topology.md`](docs/ntn_isl_topology.md) — Configuring satellite IDs, ISLs, and ISL delays in `du2.yml`, `cu_cp.yml`, and `cu_up.yml`
+- [`docs/ntn_isl_topology.md`](docs/ntn_isl_topology.md) — Configuring satellite IDs, ISLs, and ISL delays on any spaceborne DU (`du1.yml` / `du2.yml`) and CU (`cu_cp.yml` / `cu_up.yml`)
 - [`docs/mrdc_policy.md`](docs/mrdc_policy.md) — Configuring DL/UL traffic split and duplication policies in `mr-dc.yml`
 - [`docs/addressing.md`](docs/addressing.md) — IPv4 addressing plan for namespaces, loopback aliases, and ZMQ ports
 - [`docs/orbital_delays.md`](docs/orbital_delays.md) — ISL/orbital delay configuration and optional low-level emulation utilities
@@ -26,7 +26,7 @@
 
 - Disaggregated 5G SA Multi-Connectivity across Master Node `DU1` (Band n3) and Secondary Node `DU2` (Band n2)
 - Eight ready-to-run scenarios covering all-ground, hybrid TN+LEO, and all-LEO deployments
-- Configuration-driven satellite topology (`ntn.sat_id`, `ntn.ephemeris_info_ecef`, `ntn.ISLs` with N/E/S/W neighbor links and microsecond delays) directly inside `du2.yml`, `cu_cp.yml`, and `cu_up.yml`
+- Configuration-driven satellite topology (`ntn.sat_id`, `ntn.ephemeris_info_ecef`, `ntn.ISLs` with N/E/S/W neighbor links and microsecond delays) on any spaceborne DU (`du1.yml`, `du2.yml`) as well as `cu_cp.yml` and `cu_up.yml`
 - Runtime PDCP traffic steering (`mr-dc.yml`) polled every 500 ms for duplication (`-1`), primary-only (`1:0`), secondary-only (`0:1`), and weighted splits (`N:M`)
 - Two network backends: Linux IP Network Namespaces + ISLs (`scenario5`) and host Loopback (`scenario0`–`4`, `6`–`7`)
 - Automatic primary/secondary link failover via `auto_switch_controller.py` updating `mr-dc.yml`
@@ -222,12 +222,11 @@ docker run -d \
   /usr/local/bin/start-services.sh
 ```
 
-This automatically starts:
+This automatically initializes loopback/UPF (`ogstun`) networking, seeds the two default test USIMs (`999700123456780` and `999700123456781`), and starts:
 
-- MongoDB
-- `open5gs-amfd`
-- `open5gs-smfd`
-- `open5gs-upfd`
+- MongoDB (`mongod`)
+- Open5GS 5G SA Control Plane (`nrfd`, `scpd`, `ausfd`, `udmd`, `udrd`, `pcfd`, `bsfd`, `nssfd`)
+- Open5GS Core Data/Session nodes (`amfd` on `127.0.0.5` + `10.53.0.10`, `smfd`, `upfd` on `10.53.0.11`)
 
 MongoDB data is stored in:
 
@@ -271,7 +270,7 @@ cmake --build project/srsRAN_4G/build --target srsue -j"$(nproc)"
 
 ### Register subscribers inside Docker
 
-From `/workspace`, run:
+`start-services.sh` automatically registers the two default test USIMs (`999700123456780` and `999700123456781`) at startup. To add extra or custom IMSIs from `/workspace`, run:
 
 ```bash
 chmod +x project/scripts/open5gs-dbctl
@@ -290,7 +289,7 @@ chmod +x project/scripts/open5gs-dbctl
 ### Check running services in Docker
 
 ```bash
-ps aux | grep -E '[m]ongod|open5gs-(amf|smf|upf)d'
+ps aux | grep -E '[m]ongod|open5gs-(nrf|scp|ausf|udm|udr|pcf|bsf|nssf|amf|smf|upf)d'
 ```
 
 Verify that MongoDB is listening:
@@ -308,8 +307,15 @@ Use `--privileged` and `--network host` because the scenarios require:
 - Modifying routing tables
 - Applying `tc netem` delay, loss, jitter, and bandwidth constraints
 
+*(If MongoDB/Open5GS are already running natively on the host, either stop those host services before using `--network host`, or omit `--network host` while keeping `--privileged` to run inside an isolated container network stack.)*
+
 
 ## Quick Start
+
+All scenario commands below work identically with or without Docker:
+
+- **Without Docker (Native Linux host)**: Run commands directly from the repository root (with host `mongod` and `open5gs-{amf,smf,upf}d` running).
+- **With Docker**: Open a shell inside the running container (`docker exec -it -w /workspace ocudu bash`) and run the exact same commands from `/workspace` (`sudo` is optional inside the container).
 
 ### Using a pre-configured scenario
 
@@ -321,8 +327,8 @@ python3 project/scripts/run_scenario.py --scenario 0 --timeout 35 --ping-count 5
 # All-LEO constellation (Loopback)
 python3 project/scripts/run_scenario.py --scenario 4 --timeout 35 --ping-count 5
 
-# Hybrid space-ground with IP network namespaces and ISLs
-python3 project/scripts/run_scenario.py --scenario 5 --isl-delay 2000us --feeder-delay 5ms --ratio 3:1
+# Hybrid space-ground with IP network namespaces (du2.yml N-Delay is enforced natively in C++)
+python3 project/scripts/run_scenario.py --scenario 5 --feeder-delay 5ms --ratio 3:1
 ```
 
 Keep a scenario running in the background and start the automatic failover controller:
@@ -332,40 +338,30 @@ python3 project/scripts/run_scenario.py --scenario 5 --keep-alive
 python3 project/scripts/auto_switch_controller.py --policy-file project/scenarios/scenario5_cul_d1g_d2l/mr-dc.yml
 ```
 
-### Setting up with IP network namespaces and ISLs
+### Setting up with IP network namespaces (automatic from YAML)
 
-Used by `scenario5_cul_d1g_d2l` (`ns_sat_cu`, `ns_sat_du`, `ns_ground`, `ue_mn`):
+Used by `scenario5_cul_d1g_d2l` (or any custom scenario using non-loopback `bind_addrs` such as `10.20.0.x` / `10.53.0.x`). `ocucp`, `ocuup`, and `odu` automatically read the scenario's YAML IPs (`auto_netns.h`), create `ns_sat_cu`, `ns_sat_du`, `ns_ground`, and `veth` routes if needed, and enter their own namespace via `setns()`:
 
 ```bash
-# 1. Create namespaces and links [ISL_DELAY] [FEEDER_DELAY]
-sudo bash project/scripts/setup_isl_network.sh 2000us 5ms
-sudo bash project/scripts/verify_isl_network.sh
+# Ensure Open5GS subscriber DB is seeded once, then launch binaries directly (no setup script or ip netns exec needed)
+SCEN=project/scenarios/scenario5_cul_d1g_d2l
+sudo ./project/ocudu/build/apps/cu_cp/ocucp -c $SCEN/cu_cp.yml &
+sudo ./project/ocudu/build/apps/cu_up/ocuup -c $SCEN/cu_up.yml &
+sudo ./project/ocudu/build/apps/du/odu -c $SCEN/du1.yml --gnb_du_id 1 &
+sudo ./project/ocudu/build/apps/du/odu -c $SCEN/du2.yml --gnb_du_id 2 &
 
-# 2. Launch CU-CP, CU-UP, DU1, and DU2 inside their namespaces
-SCEN=/root/internship-repo/project/scenarios/scenario5_cul_d1g_d2l
-sudo ip netns exec ns_sat_cu ./project/ocudu/build/apps/cu_cp/ocucp -c $SCEN/cu_cp.yml &
-sudo ip netns exec ns_sat_cu ./project/ocudu/build/apps/cu_up/ocuup -c $SCEN/cu_up.yml &
-sudo ip netns exec ns_ground ./project/ocudu/build/apps/du/odu -c $SCEN/du1.yml --gnb_du_id 1 &
-sudo ip netns exec ns_sat_du ./project/ocudu/build/apps/du/odu -c $SCEN/du2.yml --gnb_du_id 2 &
-
-# 3. Wait ~5s for DU setup, then launch srsUE
+# Wait ~5s for DU setup, then launch srsUE
 sudo SRSUE_SN_CONFIG=$SCEN/ue_sn.conf ./project/srsRAN_4G/build/srsue/src/srsue $SCEN/ue_mn.conf
 ```
 
+*(Optionally prefix the launch with `OCUDU_FEEDER_DELAY=5ms` to add `tc netem` feeder delay on `ns_sat_cu <-> Host`.)*
+
 ### Setting up with loopback
 
-Used by `scenario0`–`4`, `6`, and `7`:
+Used by `scenario0`–`4`, `6`, and `7`. OCUDU also ensures required `lo` aliases and `ue_mn` exist on startup:
 
 ```bash
-# 1. Configure loopback aliases and UE network namespace
-for addr in 127.0.0.5/8 127.0.10.1/8 127.0.10.2/8 127.0.10.3/8 127.0.20.1/8 127.0.20.2/8; do
-  sudo ip addr add $addr dev lo 2>/dev/null || true
-done
-sudo ip netns add ue_mn 2>/dev/null || true
-sudo ip netns exec ue_mn ip link set lo up
-
-# 2. Start CU-CP, CU-UP, DU1, DU2, and srsUE
-SCEN=/root/internship-repo/project/scenarios/scenario4_cul_d1l_d2l
+SCEN=project/scenarios/scenario4_cul_d1l_d2l
 sudo ./project/ocudu/build/apps/cu_cp/ocucp -c $SCEN/cu_cp.yml &
 sudo ./project/ocudu/build/apps/cu_up/ocuup -c $SCEN/cu_up.yml &
 sudo ./project/ocudu/build/apps/du/odu -c $SCEN/du1.yml --gnb_du_id 1 &
@@ -377,9 +373,9 @@ sudo SRSUE_SN_CONFIG=$SCEN/ue_sn.conf ./project/srsRAN_4G/build/srsue/src/srsue 
 
 All scenario behavior is controlled through YAML config files without touching source code:
 
-1. **ISL neighbors and delays in `du2.yml` (and spaceborne `cu_cp.yml` / `cu_up.yml`)**:
+1. **ISL neighbors and delays on any spaceborne DU (`du1.yml` / `du2.yml`) and CU (`cu_cp.yml` / `cu_up.yml`)**:
 
-   In `du2.yml`, configure the satellite ID, neighbor ISL directions (`N`, `E`, `S`, `W`), ISL delays (`*-Delay` in microseconds), `cell_specific_koffset`, and `ephemeris_info_ecef` under `cell_cfg.ntn`:
+   Add `cell_cfg.ntn` to whichever DU(s) are hosted on a satellite (`du1.yml`, `du2.yml`, or both — ground DUs omit `cell_cfg.ntn`). Each node's `sat_id` identifies its own satellite, and any ISL neighbor entry (`N`, `E`, `S`, `W`) must point to a **different** satellite (`peer != sat_id`). If a DU and CU are on the same satellite (or on the ground), leave the ISL peer empty with `0` delay (self-referencing ISLs are invalid and ignored by `odu`):
 
    ```yaml
    cell_cfg:
@@ -407,7 +403,7 @@ All scenario behavior is controlled through YAML config files without touching s
          vel_z: -385
    ```
 
-   On spaceborne `cu_cp.yml` and `cu_up.yml`, add the matching top-level `ntn:` section (`sat_id: SAT-CU-01`, `S: SAT-DU-01`, `S-Delay: 2000`). Leave `cell_cfg.ntn` omitted on `du1.yml` so the primary anchor attaches cleanly.
+   On spaceborne `cu_cp.yml` and `cu_up.yml`, add the matching top-level `ntn:` section (for example `sat_id: SAT-CU-01`, `S: SAT-DU-01`, `S-Delay: 2000`). In `odu`, active `ISLs.*-Delay` values configured on a DU are enforced natively in C++ across both F1-C and F1-U in **both Loopback and IP Namespace modes** without any `tc netem` script, and `auto_netns` wires direct ISL links only between nodes that define `ntn:`. *(Note: the pre-configured hybrid scenarios place NTN on `du2.yml` and keep `du1.yml` terrestrial so the Rel-15 UE initial attach completes on `DU1`.)*
 
 2. **Traffic splitting and duplication in `mr-dc.yml`**:
 
@@ -450,21 +446,23 @@ grep -E "SATELLITE TOPOLOGY|ISLs|MR-DC" /tmp/scenario5_cul_d1g_d2l_*.log /tmp/ru
 
 ```bash
 sudo bash project/scripts/cleanup.sh
-sudo bash project/scripts/cleanup_isl_network.sh
 ```
 
 ## Architecture
 
 ```
 project/
-  ocudu/           OCUDU 5G SA gNB stack (cu_cp, cu_up, du) with NTN/ISL YAML parsing
+  ocudu/           OCUDU 5G SA gNB stack (cu_cp, cu_up, du) with NTN/ISL YAML parsing,
+                   native C++ ISL F1-C/F1-U delay (apps/helpers/isl_delay_gateway.h),
+                   automatic YAML-driven network namespacing (apps/helpers/auto_netns.h),
                    and mr-dc.yml PDCP policy watcher (lib/cu_up/adapters/mr_dc_policy.h)
   srsRAN_4G/       Dual-path srsUE with unified PDCP and Rel-17 SIB19 decoder
   scenarios/       Pre-configured scenarios (scenario0..7), each containing:
                    cu_cp.yml, cu_up.yml, du1.yml, du2.yml, ue_mn.conf, ue_sn.conf, mr-dc.yml
   scripts/         Runtime helpers (run_scenario.py, auto_switch_controller.py,
-                   setup_isl_network.sh, cleanup.sh, open5gs-dbctl, etc.)
+                   cleanup.sh, open5gs-dbctl, etc.)
 docs/              Documentation guides
+docker/            Dockerfile and container startup script (start-services.sh)
 ```
 
 ## IPv4 Addressing
@@ -474,7 +472,7 @@ docs/              Documentation guides
 | **Netns + ISL** | Open5GS Core (`default`) | `10.53.0.10` / `10.53.0.11` | `10.53.0.30` (`ns_sat_cu`) | AMF NG-C / UPF NG-U |
 | **Netns + ISL** | `SAT-CU-01` (`ns_sat_cu`) | `10.53.0.30` / `10.20.0.10` | `10.53.0.20`, `10.20.0.20` | Feeder / ISL Hub (E1, F1) |
 | **Netns + ISL** | Ground DU1 (`ns_ground`) | `10.53.0.20` | `10.20.0.10` / `10.53.0.1:2001` | MN F1 & ZMQ RF |
-| **Netns + ISL** | `SAT-DU-01` (`ns_sat_du`) | `10.20.0.20` / `10.20.0.2` | `10.20.0.10` / `10.20.0.1:3001` | SN F1 (ISL) & ZMQ RF |
+| **Netns + ISL** | `SAT-DU-01` (`ns_sat_du`) | `10.20.0.20` | `10.20.0.10` / `10.20.0.1:3001` | SN F1 (ISL) & ZMQ RF |
 | **Loopback** | Open5GS Core (`lo`) | `127.0.0.5` / `127.0.0.1` | `127.0.0.1` (`CU`) | AMF / UPF NGAP & GTP-U |
 | **Loopback** | `CU-CP` / `CU-UP` (`lo`) | `127.0.20.1` / `127.0.20.2` | Each other | E1AP |
 | **Loopback** | `CU` <-> `DU1` / `DU2` (`lo`) | `127.0.10.1` | `127.0.10.2` / `127.0.10.3` | F1-C / F1-U |
@@ -508,11 +506,11 @@ See [`docs/addressing.md`](docs/addressing.md) for all interface and ZMQ port ma
 | Parameter | File | Description |
 |---|---|---|
 | `ue-imei.<imei>.{DL,UL}.traffic_ratio` | `mr-dc.yml` | Hot-reloaded PDCP split/duplication policy (`-1`, `1:0`, `0:1`, `N:M`) |
-| `cell_cfg.ntn.sat_id` / `ntn.sat_id` | `du2.yml`, `cu_cp.yml`, `cu_up.yml` | Satellite identifier logged at startup |
-| `cell_cfg.ntn.ISLs` / `ntn.ISLs` | `du2.yml`, `cu_cp.yml`, `cu_up.yml` | Neighbor IDs (`N`, `E`, `S`, `W`) and delays (`*-Delay` in us) |
-| `cell_cfg.ntn.cell_specific_koffset` | `du2.yml` | Rel-17 NTN UL scheduling offset in slots (`14` default for LEO) |
-| `cell_cfg.ntn.ephemeris_info_ecef` | `du2.yml`, `cu_cp.yml`, `cu_up.yml` | Satellite ECEF position and velocity vector |
-| `ru_sdr.device_args` (`rx_offset`) | `du2.yml` | ZMQ baseband propagation delay in samples (`161280` = 7 ms at 23.04 Msps) |
+| `cell_cfg.ntn.sat_id` / `ntn.sat_id` | `du1.yml`, `du2.yml`, `cu_cp.yml`, `cu_up.yml` | Satellite identifier logged at startup |
+| `cell_cfg.ntn.ISLs` / `ntn.ISLs` | `du1.yml`, `du2.yml`, `cu_cp.yml`, `cu_up.yml` | Peer satellite IDs (`N`, `E`, `S`, `W`, `peer != sat_id`) and delays (`*-Delay` in us) |
+| `cell_cfg.ntn.cell_specific_koffset` | `du1.yml`, `du2.yml` | Rel-17 NTN UL scheduling offset in slots (`14` default for LEO) |
+| `cell_cfg.ntn.ephemeris_info_ecef` | `du1.yml`, `du2.yml`, `cu_cp.yml`, `cu_up.yml` | Satellite ECEF position and velocity vector |
+| `ru_sdr.device_args` (`rx_offset`) | `du1.yml`, `du2.yml` | ZMQ baseband propagation delay in samples (`161280` = 7 ms at 23.04 Msps) |
 
 ## Verification
 

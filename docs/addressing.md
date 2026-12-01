@@ -4,20 +4,20 @@ The testbed uses two fixed IPv4 plans: Linux network namespaces (`scenario5_cul_
 
 ## 1. IP Network Namespace + ISL Plan (`scenario5_cul_d1g_d2l`)
 
-Configured by `project/scripts/setup_isl_network.sh`:
+Automatically provisioned by OCUDU (`apps/helpers/auto_netns.h`) from the scenario YAML IPs when non-loopback `bind_addrs` are configured:
 
-| Node / Entity | Namespace | Interface | IPv4 Address | Protocol Role |
+| Node / Entity | Namespace | Interface | Default IPv4 Address | Protocol Role |
 | :--- | :--- | :--- | :--- | :--- |
 | Open5GS AMF | Host (`default`) | `lo` / `veth_fdr_host` | `10.53.0.10` | NG-C (SCTP :38412) |
 | Open5GS UPF | Host (`default`) | `lo` / `veth_fdr_host` | `10.53.0.11` | NG-U (GTP-U :2152) |
 | Open5GS `ogstun` | Host (`default`) | `ogstun` | `10.45.0.1` | UE UPF Gateway |
-| Host ZMQ Bridge | Host (`default`) | `veth_gnd_host` | `10.53.0.1` | UE <-> DU1 ZMQ RF |
-| Host ZMQ Bridge | Host (`default`) | `veth_satdu_host` | `10.20.0.1` | UE <-> DU2 ZMQ RF |
+| Host ZMQ Bridge | Host (`default`) | `veth_g_host` | `10.53.0.1` | UE <-> DU1 ZMQ RF |
+| Host ZMQ Bridge | Host (`default`) | `veth_svc_host` | `10.20.0.1` | UE <-> DU2 ZMQ RF |
 | `CU-CP` & `CU-UP` | `ns_sat_cu` | `veth_fdr_cu` | `10.53.0.30` | NG-C / NG-U (Feeder link) |
 | `CU-CP` & `CU-UP` | `ns_sat_cu` | `veth_isl_cu` | `10.20.0.10` | E1, F1-C, F1-U (`SAT-CU-01`) |
-| `DU1` (Ground) | `ns_ground` | `veth_gnd` | `10.53.0.20` | F1-C/U & ZMQ (`:2000/:2001`) |
+| `DU1` (Ground) | `ns_ground` | `veth_g` | `10.53.0.20` | F1-C/U & ZMQ (`:2000/:2001`) |
 | `DU2` (`SAT-DU-01`) | `ns_sat_du` | `veth_isl_du` | `10.20.0.20` | F1-C/U over ISL |
-| `DU2` (`SAT-DU-01`) | `ns_sat_du` | `veth_satdu_ns` | `10.20.0.2` | ZMQ RF link (`:3000/:3001`) |
+| `DU2` (`SAT-DU-01`) | `ns_sat_du` | `veth_svc_du` | `10.20.0.20` | ZMQ RF link (`:3000/:3001`) |
 | `srsUE` TUN | `ue_mn` | `tun_srsue` | `10.45.0.x/24` | UE 5G data plane |
 
 ## 2. Loopback Plan (`scenario0`–`4`, `6`–`7`)

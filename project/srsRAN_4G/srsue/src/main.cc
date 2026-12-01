@@ -859,7 +859,12 @@ int main(int argc, char* argv[])
     all_args_t args_sn = args;
     parse_simple_sn_config(sn_config_env, &args_sn);
     args_sn.gw.tun_dev_name = "tun_srsue_sn";
-    args_sn.gw.netns = ""; // run in default namespace to avoid setns/netns conflicts
+    args_sn.gw.netns = "ue_sn";
+    if (::geteuid() == 0) {
+      int rc = std::system(
+          "ip netns add ue_sn 2>/dev/null || true; ip netns exec ue_sn ip link set lo up 2>/dev/null || true");
+      (void)rc;
+    }
     
     ue_sn_ptr.reset(new srsue::ue());
     if (ue_sn_ptr->init(args_sn)) {
@@ -874,10 +879,10 @@ int main(int argc, char* argv[])
       srsran::pdcp* pdcp_mn = stack_mn->get_pdcp_nr();
       srsran::rlc*  rlc_sn  = stack_sn->get_rlc_nr();
 
-      rlc_sn->set_pdcp(pdcp_mn);
+      rlc_sn->set_pdcp_drb(pdcp_mn);
       pdcp_mn->set_rlc_sn(rlc_sn);
 
-      cout << "Monolithic Stack: Linked SN RLC directly to MN PDCP via C++ pointers." << endl;
+      cout << "Monolithic Stack: Linked SN DRBs (lcid>=3) to MN PDCP via C++ pointers (SRBs stay on SN)." << endl;
     }
   }
 
@@ -916,6 +921,8 @@ int main(int argc, char* argv[])
   cout << "Attaching UE..." << endl;
   ue.switch_on();
   if (ue_sn_ptr) {
+    // Allow MN (ue_index=0) to establish primary anchor before SN (ue_index=1) attaches.
+    sleep(2);
     ue_sn_ptr->switch_on();
   }
 

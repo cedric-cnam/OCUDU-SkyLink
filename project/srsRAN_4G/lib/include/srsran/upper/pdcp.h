@@ -150,7 +150,7 @@ public:
       if (mn_rlc && !mn_full) {
         mn_rlc->write_sdu(lcid, std::move(sdu));
       } else if (sn_rlc && !sn_full) {
-        mn_rlc->write_sdu(lcid, std::move(sdu));
+        sn_rlc->write_sdu(lcid, std::move(sdu));
       }
       return;
     }
@@ -267,6 +267,7 @@ private:
 
   // cache valid lcids to be checked from separate thread
   std::mutex         cache_mutex;
+  std::mutex         rx_pdu_mutex;
   std::set<uint32_t> valid_lcids_cached;
 
   bool valid_lcid(uint32_t lcid);

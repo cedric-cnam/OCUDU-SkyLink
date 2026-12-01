@@ -14,7 +14,7 @@ Generates self-contained, reproducible YAML configuration files and mr-dc.yml po
 import os
 import yaml
 
-BASE_DIR = "/root/internship-repo/project"
+BASE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SCENARIOS_DIR = os.path.join(BASE_DIR, "scenarios")
 
 # LEO Orbital & Channel Constants (600-800 km altitude, 750 km slant range)
@@ -346,7 +346,6 @@ def build_du_config(
     if mode == "L" and du_id == 2:
         cfg["cell_cfg"]["pdsch"]["max_nof_harq_retxs"] = 0
         cfg["cell_cfg"]["pusch"]["max_nof_harq_retxs"] = 0
-        cfg["cell_cfg"]["prach"]["ra_resp_window"] = 40
         cfg["cell_cfg"]["prach"]["max_msg3_harq_retx"] = 0
         ntn_block = {}
         if sat_id:

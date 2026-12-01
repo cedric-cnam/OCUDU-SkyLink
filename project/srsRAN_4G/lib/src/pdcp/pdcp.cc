@@ -143,6 +143,7 @@ void pdcp::reset()
     valid_lcids_cached.clear();
   }
   // destroy all bearers
+  std::lock_guard<std::mutex> rx_lock(rx_pdu_mutex);
   pdcp_array.clear();
 }
 
@@ -248,6 +249,7 @@ void pdcp::del_bearer(uint32_t lcid)
     std::lock_guard<std::mutex> lock(cache_mutex);
     valid_lcids_cached.erase(lcid);
   }
+  std::lock_guard<std::mutex> rx_lock(rx_pdu_mutex);
   if (valid_lcid(lcid)) {
     logger.info("Deleted PDCP bearer %s", pdcp_array[lcid]->get_rb_name());
     pdcp_array.erase(lcid);
@@ -361,7 +363,7 @@ std::map<uint32_t, srsran::unique_byte_buffer_t> pdcp::get_buffered_pdus(uint32_
 *******************************************************************************/
 void pdcp::write_pdu(uint32_t lcid, unique_byte_buffer_t pdu)
 {
-  if (xn_role == "SN" || (xn_role.empty() && std::getenv("PDCP_XN_ROLE") && std::string(std::getenv("PDCP_XN_ROLE")) == "SN")) {
+  if (lcid >= 3 && (xn_role == "SN" || (xn_role.empty() && std::getenv("PDCP_XN_ROLE") && std::string(std::getenv("PDCP_XN_ROLE")) == "SN"))) {
     int sock = socket(AF_INET, SOCK_DGRAM, 0);
     if (sock >= 0) {
       struct sockaddr_in dest;
@@ -385,6 +387,7 @@ void pdcp::write_pdu(uint32_t lcid, unique_byte_buffer_t pdu)
     return;
   }
 
+  std::lock_guard<std::mutex> rx_lock(rx_pdu_mutex);
   if (valid_lcid(lcid)) {
     pdcp_array.at(lcid)->write_pdu(std::move(pdu));
   } else {

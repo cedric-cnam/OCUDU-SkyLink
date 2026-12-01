@@ -10,6 +10,7 @@
 #include "ocudu/ocudulog/ocudulog.h"
 #include "ocudu/pdcp/pdcp_rx.h"
 #include "ocudu/pdcp/pdcp_tx.h"
+#include <atomic>
 
 namespace ocudu {
 namespace ocuup {
@@ -72,14 +73,30 @@ public:
 
   void connect_nru_bearer(f1u_rx_pdu_handler& f1u_handler_) { f1u_handler = &f1u_handler_; }
 
+  void set_ul_t_pdu_override(f1u_rx_pdu_handler* handler)
+  {
+    ul_t_pdu_override.store(handler, std::memory_order_release);
+  }
+
   void on_new_pdu(nru_ul_message msg) override
   {
     ocudu_assert(f1u_handler != nullptr, "GTP-U handler must not be nullptr");
+    if (auto* target = ul_t_pdu_override.load(std::memory_order_acquire);
+        target != nullptr && msg.t_pdu.has_value() && !msg.t_pdu->empty()) {
+      nru_ul_message ul_data;
+      ul_data.t_pdu = std::move(msg.t_pdu);
+      msg.t_pdu.reset();
+      target->handle_pdu(std::move(ul_data));
+      if (!msg.data_delivery_status.has_value() && !msg.assistance_information.has_value()) {
+        return;
+      }
+    }
     f1u_handler->handle_pdu(std::move(msg));
   }
 
 private:
-  f1u_rx_pdu_handler* f1u_handler = nullptr;
+  f1u_rx_pdu_handler*             f1u_handler = nullptr;
+  std::atomic<f1u_rx_pdu_handler*> ul_t_pdu_override{nullptr};
 };
 
 } // namespace ocuup

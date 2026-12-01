@@ -15,7 +15,8 @@ import subprocess
 import time
 import yaml
 
-DEFAULT_POLICY_FILE = "/root/internship-repo/project/scenarios/scenario5_cul_d1g_d2l/mr-dc.yml"
+BASE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+DEFAULT_POLICY_FILE = os.path.join(BASE_DIR, "scenarios/scenario5_cul_d1g_d2l/mr-dc.yml")
 GATEWAY_IP = "10.45.0.1"
 CHECK_INTERVAL_SEC = 2
 FAIL_THRESHOLD = 2     # Consecutive failures to trigger switch to satellite

@@ -5,10 +5,10 @@ In standard operation, ISL delays and NTN timing offsets are configured directly
 ## Primary Configuration in `du2.yml`, `cu_cp.yml`, `cu_up.yml`
 
 1. **ISL Neighbor Delays (`ISLs.*-Delay`)**:
-   Configure per-link latency in microseconds inside `cell_cfg.ntn.ISLs` (`du2.yml`) and `ntn.ISLs` (`cu_cp.yml`, `cu_up.yml`). For example, `S-Delay: 2000` / `N-Delay: 2000` represents a 2 ms inter-satellite link between `SAT-CU-01` and `SAT-DU-01`.
+   Configure per-link latency in microseconds inside `cell_cfg.ntn.ISLs` (`du2.yml`) and `ntn.ISLs` (`cu_cp.yml`, `cu_up.yml`). For example, `S-Delay: 2000` / `N-Delay: 2000` sets a 2 ms one-way (4 ms RTT) inter-satellite link between `SAT-CU-01` and `SAT-DU-01`. `odu` enforces this delay natively in C++ (`apps/helpers/isl_delay_gateway.h`) on both F1-C and F1-U in **both Loopback and IP Namespace modes**, with no `tc netem` setup script required.
 
 2. **3GPP Rel-17 Scheduling Offset (`cell_specific_koffset`)**:
-   Configure `cell_cfg.ntn.cell_specific_koffset` in `du2.yml` (e.g. `14` slots for a 7 ms LEO one-way delay) along with `prach.ra_resp_window: 40`.
+   Configure `cell_cfg.ntn.cell_specific_koffset` in `du2.yml` (e.g. `14` slots for a 7 ms LEO one-way delay).
 
 3. **ZMQ Baseband Slant Delay (`rx_offset`)**:
    Configured directly in `du2.yml` under `ru_sdr.device_args`:
@@ -19,12 +19,12 @@ In standard operation, ISL delays and NTN timing offsets are configured directly
    ```
    where `rx_offset = round(one_way_delay_sec * 23.04e6)` (`161280` samples = 7 ms at 23.04 Msps).
 
-4. **Namespace ISL & Feeder Latency (`setup_isl_network.sh`)**:
-   When running Scenario 5 (`IP Namespaces + ISL`), pass transport delays on startup or via `run_scenario.py`:
+4. **Optional Namespace Feeder / Extra Transport Delay (`OCUDU_FEEDER_DELAY`)**:
+   When running Scenario 5 (`IP Namespaces`), you can optionally pass an extra feeder-link or `tc netem` delay (`0ms` by default since `du2.yml` ISL delay is already enforced natively in C++):
    ```bash
-   sudo bash project/scripts/setup_isl_network.sh 2000us 5ms
+   OCUDU_FEEDER_DELAY=5ms sudo -E ./project/ocudu/build/apps/cu_cp/ocucp -c project/scenarios/scenario5_cul_d1g_d2l/cu_cp.yml
    # or
-   python3 project/scripts/run_scenario.py --scenario 5 --isl-delay 2000us --feeder-delay 5ms
+   python3 project/scripts/run_scenario.py --scenario 5 --feeder-delay 5ms
    ```
 
 ## Lower-Level Emulation Helpers (Optional)

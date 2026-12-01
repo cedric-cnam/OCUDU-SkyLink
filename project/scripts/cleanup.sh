@@ -47,10 +47,14 @@ sudo ip netns add ue_sn 2>/dev/null || true
 sudo ip netns exec ue_sn ip link set lo up 2>/dev/null || true
 
 # Cleanup scenario namespaces and veth pairs if present
-DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" >/dev/null 2>&1 && pwd)"
-if [ -f "$DIR/cleanup_namespaces.sh" ]; then
-    sudo bash "$DIR/cleanup_namespaces.sh" 2>/dev/null || true
-fi
+echo "[*] Removing satellite network namespaces and virtual interfaces..."
+for ns in ns_sat_cu ns_sat_du ns_ground; do
+    sudo ip netns del "$ns" 2>/dev/null || true
+done
+for iface in veth_fdr_host veth_svc_host veth_g_host veth_isl_cu veth_isl_du veth_isl1_cu veth_isl1_du; do
+    sudo ip link del "$iface" 2>/dev/null || true
+done
+rm -f /tmp/ocudu_auto_netns.lock
 
 # Restore terminal tty flags cleanly
 stty sane 2>/dev/null || true
