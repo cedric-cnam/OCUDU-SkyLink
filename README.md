@@ -319,8 +319,11 @@ All scenario commands below work identically with or without Docker:
 
 ### Using a pre-configured scenario
 
-```bash
+A pre-configured scenario is a ready-to-run folder under `project/scenarios/` (`scenario0`–`scenario7`) containing matching configs for the CU-CP, CU-UP, DU1, DU2, dual-path UE, and `mr-dc.yml` policy (see [Pre-configured Scenarios](#pre-configured-scenarios)).
 
+Running `run_scenario.py` automates the full lifecycle in one command: it cleans up old processes, seeds the test subscribers, starts `ocucp`, `ocuup`, `odu` (DU1 & DU2), and `srsue`, waits for the UE to obtain a `10.45.0.x` IP, runs an ICMP ping test to the UPF gateway (`10.45.0.1`), prints a summary table (`CONNECTED` / avg RTT / `PASS` or `FAIL`), and tears everything down automatically (unless `--keep-alive` is passed).
+
+```bash
 # Baseline all-ground scenario (Loopback)
 python3 project/scripts/run_scenario.py --scenario 0 --timeout 35 --ping-count 5
 
@@ -340,7 +343,9 @@ python3 project/scripts/auto_switch_controller.py --policy-file project/scenario
 
 ### Setting up with IP network namespaces (automatic from YAML)
 
-Used by `scenario5_cul_d1g_d2l` (or any custom scenario using non-loopback `bind_addrs` such as `10.20.0.x` / `10.53.0.x`). `ocucp`, `ocuup`, and `odu` automatically read the scenario's YAML IPs (`auto_netns.h`), create `ns_sat_cu`, `ns_sat_du`, `ns_ground`, and `veth` routes if needed, and enter their own namespace via `setns()`:
+Use this manual launch mode when you want to run the binaries directly (instead of `run_scenario.py`) with **isolated per-node network stacks**—for example, `scenario5_cul_d1g_d2l` or any custom scenario using non-loopback `bind_addrs` (such as `10.20.0.x` / `10.53.0.x`).
+
+**Why use IP namespaces:** Each node (`ns_sat_cu`, `ns_sat_du`, `ns_ground`) gets its own virtual interfaces and routing table, which lets you apply per-link `tc netem` feeder-link delay, jitter, packet loss, or bandwidth caps and capture traffic per hop without affecting the host stack. `ocucp`, `ocuup`, and `odu` read the YAML IPs (`auto_netns.h`), create the namespaces and `veth` routes automatically, and enter their own namespace via `setns()`.
 
 ```bash
 # Ensure Open5GS subscriber DB is seeded once, then launch binaries directly (no setup script or ip netns exec needed)
@@ -358,7 +363,9 @@ sudo SRSUE_SN_CONFIG=$SCEN/ue_sn.conf ./project/srsRAN_4G/build/srsue/src/srsue 
 
 ### Setting up with loopback
 
-Used by `scenario0`–`4`, `6`, and `7`. OCUDU also ensures required `lo` aliases and `ue_mn` exist on startup:
+Use this manual launch mode when all RAN nodes communicate over host loopback aliases (`127.0.x.x`), as in `scenario0`–`4`, `6`, and `7`.
+
+**Why use loopback:** It is the simplest, lowest-overhead way to run or debug scenarios manually when you only need native C++ ISL delays (`ISLs.*-Delay`) and MR-DC traffic steering without separate virtual routers or `tc netem` feeder-link emulation. OCUDU automatically adds the needed `lo` aliases and `ue_mn` namespace on startup.
 
 ```bash
 SCEN=project/scenarios/scenario4_cul_d1l_d2l
@@ -423,6 +430,17 @@ All scenario behavior is controlled through YAML config files without touching s
          traffic_ratio: '3:1'
    ```
 
+   Supported `traffic_ratio` values:
+
+   | Mode | `traffic_ratio` | Behavior |
+   |---|---|---|
+   | Duplication | `"dup"` (or `"-1"`) | Duplicates every PDCP PDU across both `DU1` and `DU2` |
+   | Primary only | `"1:0"` | Routes all traffic over `DU1` |
+   | Secondary only | `"0:1"` | Routes all traffic over `DU2` |
+   | Weighted split | `"N:M"` | Routes `N` packets via `DU1` and `M` packets via `DU2` |
+
+   `auto_switch_controller.py` can also update `mr-dc.yml` automatically to fail over between `"1:0"` and `"0:1"` based on UPF gateway (`10.45.0.1`) reachability.
+
    See [`docs/ntn_isl_topology.md`](docs/ntn_isl_topology.md) and [`docs/mrdc_policy.md`](docs/mrdc_policy.md) for full details.
 
 ### Running traffic measurements
@@ -478,17 +496,6 @@ docker/            Dockerfile and container startup script (start-services.sh)
 | **Loopback** | `CU` <-> `DU1` / `DU2` (`lo`) | `127.0.10.1` | `127.0.10.2` / `127.0.10.3` | F1-C / F1-U |
 
 See [`docs/addressing.md`](docs/addressing.md) for all interface and ZMQ port mappings.
-
-## Traffic Steering Methods
-
-| Mode | `traffic_ratio` | Behavior |
-|---|---|---|
-| Duplication | `"-1"` (or `dup`) | Duplicates every PDCP PDU across both `DU1` and `DU2` |
-| Primary only | `"1:0"` | Routes all traffic over `DU1` |
-| Secondary only | `"0:1"` | Routes all traffic over `DU2` |
-| Weighted split | `"N:M"` | Routes `N` packets via `DU1` and `M` packets via `DU2` |
-
-`auto_switch_controller.py` automates failovers between `"1:0"` and `"0:1"` in `mr-dc.yml` based on UPF gateway (`10.45.0.1`) reachability.
 
 ## Pre-configured Scenarios
 
